@@ -32,6 +32,8 @@ function slotInfo(d,h){
  const date=dateKey(d),id=keySlot(d,h),weekday=d.getDay();
  if(date>=GAME_START&&weekday===6)return {type:"blocked",title:"Game day",detail:"Saturday gym reserved for Upward games"};
  if(date<SEASON_START||date>SEASON_END)return {type:"blocked",title:"Outside season",detail:"Bookings are not open for this date"};
+ const confirmedOpen=(weekday===1&&h===17)||(weekday===3&&(h===18||h===19));
+ if(!confirmedOpen)return {type:"blocked",title:weekday===0||weekday===6||(weekday===3&&h===20)?"Unavailable":"Occupied",detail:weekday===0||weekday===6||(weekday===3&&h===20)?"Pending schedule confirmation":"Scheduled practice",fixed:true};
  const specific=bookings.get(id);
  if(specific)return {type:specific.kind==="block"?"blocked":"reserved",title:specific.kind==="block"?"Unavailable":specific.team||"Reserved",detail:specific.kind==="block"?(specific.reason||"Blocked by coordinator"):(specific.coach||"Coach"),id,record:specific};
  const weekly=holds.get(weekday+"_"+pad(h));
@@ -50,11 +52,11 @@ function render(){
    const meta=document.createElement("div"),heading=document.createElement("strong"),detail=document.createElement("small");
    heading.textContent=timeLabel(hour);detail.textContent=slot.type==="open"?"Available":slot.title+" · "+slot.detail;meta.append(heading,detail);
    const actions=document.createElement("div");actions.className="slot-actions";
-   const status=document.createElement("span");status.className="status "+(slot.type==="open"?"open":slot.type==="reserved"?"taken":"closed");status.textContent=slot.type==="open"?"OPEN":slot.type==="reserved"?"RESERVED":"BLOCKED";actions.append(status);
+   const status=document.createElement("span");status.className="status "+(slot.type==="open"?"open":slot.type==="reserved"?"taken":"closed");status.textContent=slot.type==="open"?"OPEN":slot.type==="reserved"?"RESERVED":slot.title==="Occupied"?"OCCUPIED":"BLOCKED";actions.append(status);
    if(ready && slot.type==="open" && isCoach()){
       const b=document.createElement("button");b.className="btn primary";b.textContent="Reserve";b.onclick=()=>showReservation(selected,hour);actions.append(b);
    }
-   if(ready && isAdmin()){
+   if(ready && isAdmin() && !slot.fixed){
       const b=document.createElement("button");b.className="btn secondary";b.textContent=slot.type==="open"?"Block slot":slot.record?"Manage":"Edit weekly hold";b.onclick=()=>adminAction(selected,hour,slot);actions.append(b);
    }else if(ready && slot.record?.uid===session?.uid && slot.type==="reserved"){
       const b=document.createElement("button");b.className="btn secondary";b.textContent="Cancel";b.onclick=()=>cancelBooking(selected,hour,slot.record);actions.append(b);
