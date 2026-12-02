@@ -4,7 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101819">
 <title>Upward | Foundery Gym Scheduler</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="./styles.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="./styles.css?v=4">
 </head>
 <body>
 <header class="hero">
@@ -19,13 +19,13 @@
  <section class="notice" id="setup-notice" hidden><strong>Preview only.</strong> Shared reservations have not been connected yet. No bookings can be saved. An administrator must also enter the existing team practice schedule before launch.</section>
  <section class="panel">
   <div class="section-head"><div><div class="kicker">COURT CALENDAR</div><h2>Find your court time</h2></div><div class="auth-controls"><span id="whoami"></span><button id="login-button" class="btn secondary">Coach sign in</button><button id="logout-button" class="btn secondary" hidden>Sign out</button></div></div>
-  <p class="muted">All times Eastern. Available means not reserved on the calendar, not a guarantee that the gym is physically empty.</p>
+  <p class="muted">Choose a date to view scheduled availability. All times Eastern.</p>
   <div class="calendar-nav"><button id="previous-week" aria-label="Previous week" class="arrow">‹</button><span id="week-label"></span><button id="next-week" aria-label="Next week" class="arrow">›</button></div>
   <div class="days" id="days"></div>
   <div class="legend"><span><i class="bullet available"></i>Available</span><span><i class="bullet occupied"></i>Reserved</span><span><i class="bullet blocked"></i>Games / blocked</span></div>
-  <div id="slots" class="slots" aria-live="polite"></div>
+  <div class="calendar-meta"><span>COURT TIME / 60 MIN BLOCKS</span><span>DAILY SCHEDULE</span></div><div id="slots" class="slots" aria-live="polite"></div>
  </section>
- <section class="lower"><div class="info"><div class="kicker">01 / RESERVATIONS</div><h3>Make time to play.</h3><p>Choose an open one-hour block, sign in with your approved coach account, and confirm. Reservations update for everyone. Cancel a slot if your team no longer needs it.</p></div><div class="info"><div class="kicker">02 / COURT ETIQUETTE</div><h3>Respect the space.</h3><p>Don't overlap another team's reserved time. The final coach leaving at 9 PM should make sure the gym doors are locked.</p></div></section>
+ <section class="lower"><div class="info"><div class="kicker">01 / RESERVATIONS</div><h3>Make time to play.</h3><p>Choose an open one-hour block, sign in with your approved coach account, and confirm. Reservations update for everyone. Cancel a slot if your team no longer needs it.</p></div><div class="info"><div class="kicker">02 / COURT ETIQUETTE</div><h3>Respect the space.</h3><p>Availability reflects reservations, not physical occupancy. Don't overlap another team's reserved time. The final coach leaving at 9 PM should make sure the gym doors are locked.</p></div></section>
 </main>
 <dialog id="auth-dialog"><form id="auth-form" method="dialog"><h2>Coach sign in</h2><p class="muted">Use the email and password issued by your Upward coordinator.</p><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><p id="auth-error" class="error" role="alert"></p><div class="dialog-actions"><button value="cancel" class="btn secondary" formnovalidate>Cancel</button><button id="auth-submit" value="login" class="btn primary">Sign in</button></div></form></dialog>
 <dialog id="reserve-dialog"><form id="reserve-form" method="dialog"><h2 id="reserve-title">Reserve gym</h2><p class="muted" id="reserve-details"></p><label>Team / grade<input id="team-input" required maxlength="70" placeholder="e.g. 3rd–4th Grade"></label><label>Coach name<input id="coach-input" required maxlength="70" placeholder="Name"></label><p id="reserve-error" class="error" role="alert"></p><div class="dialog-actions"><button value="cancel" class="btn secondary" formnovalidate>Cancel</button><button value="reserve" class="btn primary">Confirm reservation</button></div></form></dialog>
