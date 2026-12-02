@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function admin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)) && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true; }
+    function coach() { return signedIn() && (admin() || (exists(/databases/$(database)/documents/coaches/$(request.auth.uid)) && get(/databases/$(database)/documents/coaches/$(request.auth.uid)).data.active == true)); }
+    function validSlot() {
+      return request.resource.data.keys().hasOnly(['date','hour','kind','team','coach','reason','uid','createdAt'])
+        && request.resource.data.keys().hasAll(['date','hour','kind','uid','createdAt'])
+        && request.resource.data.date is string
+        && request.resource.data.date.matches('^202[67]-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.hour is int
+        && request.resource.data.hour >= 9 && request.resource.data.hour < 21
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.kind in ['reservation','block']
+        && (request.resource.data.kind == 'block' ? admin() :
+           coach() && request.resource.data.keys().hasAll(['team','coach'])
+           && request.resource.data.team is string && request.resource.data.team.size() > 0 && request.resource.data.team.size() <= 70
+           && request.resource.data.coach is string && request.resource.data.coach.size() > 0 && request.resource.data.coach.size() <= 70);
+    }
+    match /slots/{slotId} {
+      allow read: if true;
+      // Deterministic IDs and a create-only write stop duplicate slot reservations.
+      allow create: if signedIn() && validSlot()
+        && slotId == request.resource.data.date + '_' + (request.resource.data.hour < 10 ? '0' : '') + string(request.resource.data.hour);
+      allow update: if false;
+      allow delete: if signedIn() && (admin() || (resource.data.kind == 'reservation' && resource.data.uid == request.auth.uid));
+    }
+    match /holds/{holdId} {
+      allow read: if true;
+      allow create, update, delete: if admin()
+        && (request.method == 'delete' || (request.resource.data.keys().hasOnly(['active','team','coach'])
+             && request.resource.data.active is bool
+             && request.resource.data.team is string && request.resource.data.team.size() <= 70
+             && request.resource.data.coach is string && request.resource.data.coach.size() <= 70));
+    }
+    match /coaches/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || admin());
+      allow write: if admin();
+    }
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      // Bootstrap the first admin manually through Firebase Console.
+      allow write: if false;
+    }
+  }
+}
