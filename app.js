@@ -28,10 +28,15 @@ const timeLabel=h=>labelHour(h)+" – "+labelHour(h+1);
 const isAdmin=()=>session&&admins.get(session.uid)?.active===true;
 const isCoach=()=>session&&(isAdmin()||coaches.get(session.uid)?.active===true);
 function setStatus(msg){el("system-status").textContent=msg}
+const practiceRows=[[2,17,"Gym 1","K4-K5","Broncos"],[2,17,"Gym 2","K4-K5","Chanticleers"],[2,18,"Gym 1","3rd-4th","Gators"],[2,18,"Gym 2","3rd-4th","Golden Eagles"],[2,19,"Gym 1","5th-8th","Minutemen"],[2,19,"Gym 2","5th-8th","Sooners"],[3,17,"Gym 1","K4-K5","Hokies"],[4,17,"Gym 2","K4-K5","Mountaineers"],[4,18,"Gym 1","1st-2nd","Red Raiders"],[4,18,"Gym 2","1st-2nd","Golden Bears"],[4,19,"Gym 1","3rd-4th","Buffaloes"],[4,19,"Gym 2","3rd-4th","Pirates"],[5,17,"Gym 1","1st-2nd","Golden Hurricane"],[5,17,"Gym 2","1st-2nd","Tar Heels"],[5,18,"Gym 1","3rd-4th","Trojans"],[5,18,"Gym 2","3rd-4th","Beavers"],[5,19,"Gym 1","5th-8th","Sycamores"],[5,19,"Gym 2","5th-8th","Wolfpack"],[2,18,"Lobby","1st-2nd","Rejoice"],[4,18.5,"Lobby","3rd-4th","Victory"],[5,18,"Lobby","1st-2nd","Excite"],[5,18.25,"Lobby 2","K4-K5","Energy"],[5,19,"Lobby","5th-8th","Impact"]];
+const practicesFor=d=>dateKey(d)>="2026-12-15"&&dateKey(d)<="2027-03-05"?practiceRows.filter(p=>p[0]===d.getDay()):[];
+function exactTime(h){return ((Math.floor(h)+11)%12+1)+":"+pad(Math.round((h%1)*60))+(h<12?" AM":" PM")}
 function slotInfo(d,h){
  const date=dateKey(d),id=keySlot(d,h),weekday=d.getDay();
- if(date>=GAME_START&&weekday===6)return {type:"blocked",title:"Game day",detail:"Saturday gym reserved for Upward games"};
+ if(date>=GAME_START&&date<=SEASON_END&&weekday===6)return {type:"blocked",title:"Game day",detail:"Saturday gym reserved for Upward games",fixed:true};
  if(date<SEASON_START||date>SEASON_END)return {type:"blocked",title:"Outside season",detail:"Bookings are not open for this date"};
+ const assigned=practicesFor(d).filter(p=>p[1]===h&&p[2].startsWith("Gym"));
+ if(assigned.length)return {type:"blocked",title:"Basketball practice",detail:assigned.map(p=>p[4]+" ("+p[2]+", "+p[3]+")").join(" · "),fixed:true};
  const confirmedOpen=(weekday===1&&h===17)||(weekday===3&&(h===18||h===19));
  if(!confirmedOpen)return {type:"blocked",title:weekday===0||weekday===6||(weekday===3&&h===20)?"Unavailable":"Occupied",detail:weekday===0||weekday===6||(weekday===3&&h===20)?"Pending schedule confirmation":"Scheduled practice",fixed:true};
  const specific=bookings.get(id);
@@ -63,6 +68,17 @@ function render(){
    }
    line.append(meta,actions);el("slots").append(line);
  }
+ let schedule=document.getElementById("season-practices");
+ if(!schedule){schedule=document.createElement("section");schedule.id="season-practices";schedule.style.cssText="margin:24px 0;padding:18px;border:1px solid #77888866;border-radius:16px";el("slots").after(schedule)}
+ schedule.replaceChildren();
+ const heading=document.createElement("h2");heading.textContent="Team schedule";schedule.append(heading);
+ for(const sport of ["Basketball","Cheerleading"]){
+ const title=document.createElement("h3");title.textContent=sport;schedule.append(title);
+ const rows=practicesFor(selected).filter(p=>p[2].startsWith("Gym")===(sport==="Basketball"));
+ if(!rows.length){const empty=document.createElement("p");empty.textContent="No scheduled practices";schedule.append(empty)}
+ for(const p of rows){const item=document.createElement("div");item.className="slot";const body=document.createElement("div"),name=document.createElement("strong"),detail=document.createElement("small");name.textContent=p[4];detail.textContent=exactTime(p[1])+" – "+exactTime(p[1]+1)+" · "+p[2]+" · "+p[3];body.append(name,detail);item.append(body);schedule.append(item)}
+ }
+ const games=document.createElement("p");games.textContent=selected.getDay()===6&&dateKey(selected)>=GAME_START&&dateKey(selected)<=SEASON_END?"Game day — matchups and times pending official schedule.":"Game schedule: matchups and times pending official schedule.";schedule.append(games);
  el("whoami").textContent=session?.email||"";
  el("login-button").hidden=!!session||!ready;
  el("logout-button").hidden=!session;
