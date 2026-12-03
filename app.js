@@ -36,7 +36,7 @@ function slotInfo(d,h){
  if(date>=GAME_START&&date<=SEASON_END&&weekday===6)return {type:"blocked",title:"Game day",detail:"Saturday gym reserved for Upward games",fixed:true};
  if(date<SEASON_START||date>SEASON_END)return {type:"blocked",title:"Outside season",detail:"Bookings are not open for this date"};
  const assigned=practicesFor(d).filter(p=>p[1]===h&&p[2].startsWith("Gym"));
- if(assigned.length)return {type:"blocked",title:"Basketball practice",detail:assigned.map(p=>p[4]+" ("+p[2]+", "+p[3]+")").join(" · "),fixed:true};
+ if(assigned.length)return {type:"blocked",title:"Scheduled practice",detail:assigned.map(p=>p[4]+" ("+p[2]+", "+p[3]+")").join(" · "),fixed:true,practice:true};
  const confirmedOpen=(weekday===1&&h===17)||(weekday===3&&(h===18||h===19));
  if(!confirmedOpen)return {type:"blocked",title:weekday===0||weekday===6||(weekday===3&&h===20)?"Unavailable":"Occupied",detail:weekday===0||weekday===6||(weekday===3&&h===20)?"Pending schedule confirmation":"Scheduled practice",fixed:true};
  const specific=bookings.get(id);
@@ -55,9 +55,9 @@ function render(){
  for(let hour=startHour;hour<END_HOUR;hour++){
    const slot=slotInfo(selected,hour),line=document.createElement("div");line.className="slot";
    const meta=document.createElement("div"),heading=document.createElement("strong"),detail=document.createElement("small");
-   heading.textContent=timeLabel(hour);detail.textContent=slot.type==="open"?"Available":slot.title+" · "+slot.detail;meta.append(heading,detail);
+   heading.textContent=timeLabel(hour);detail.textContent=slot.type==="open"?"Available":slot.practice?slot.detail:slot.title+" · "+slot.detail;meta.append(heading,detail);
    const actions=document.createElement("div");actions.className="slot-actions";
-   const status=document.createElement("span");status.className="status "+(slot.type==="open"?"open":slot.type==="reserved"?"taken":"closed");status.textContent=slot.type==="open"?"OPEN":slot.type==="reserved"?"RESERVED":slot.title==="Occupied"?"OCCUPIED":"BLOCKED";actions.append(status);
+   const status=document.createElement("span");status.className="status "+(slot.type==="open"?"open":slot.type==="reserved"||slot.practice?"taken":"closed");status.textContent=slot.type==="open"?"OPEN":slot.type==="reserved"?"RESERVED":slot.practice?"PRACTICE":slot.title==="Game day"?"GAME DAY":slot.title==="Occupied"?"OCCUPIED":"UNAVAILABLE";actions.append(status);
    if(ready && slot.type==="open" && isCoach()){
       const b=document.createElement("button");b.className="btn primary";b.textContent="Reserve";b.onclick=()=>showReservation(selected,hour);actions.append(b);
    }
