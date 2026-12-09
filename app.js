@@ -15,14 +15,14 @@ const parseKey=k=>new Date(Number(k.slice(0,4)),Number(k.slice(5,7))-1,Number(k.
 const dateAdd=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
 function easternToday(){const p=new Intl.DateTimeFormat("en-US",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return parseKey(v.year+"-"+v.month+"-"+v.day)}
 let today=easternToday();
-function easternHour(){return Number(new Intl.DateTimeFormat("en-US",{timeZone:TZ,hour:"numeric",hourCycle:"h23"}).format(new Date()))}
+function easternHour(){const parts=new Intl.DateTimeFormat("en-US",{timeZone:TZ,hour:"numeric",minute:"numeric",hourCycle:"h23"}).formatToParts(new Date());return Number(parts.find(p=>p.type==="hour").value)+Number(parts.find(p=>p.type==="minute").value)/60}
 const isPast=(d,h)=>dateKey(d)<dateKey(easternToday())||(dateKey(d)===dateKey(easternToday())&&h<=easternHour());
 let selected=today<parseKey(SEASON_START)?parseKey(SEASON_START):today;
 let session=null, auth=null, db=null, api=null, unsubscribe=null;
 let bookings=new Map(),holds=new Map(), coaches=new Map(), admins=new Map();
 let activeSlot=null;
 let connected=false, authKnown=false, roleReady={coach:false,admin:false}, live={slots:false,holds:false,rules:false}, dataListeners=[], serviceError="", busy=false;
-const liveReady=()=>connected&&isCoach()&&roleReady.coach&&roleReady.admin&&live.slots&&live.holds&&live.rules;
+const liveReady=()=>navigator.onLine&&connected&&isCoach()&&roleReady.coach&&roleReady.admin&&live.slots&&live.holds&&live.rules;
 const canWrite=()=>liveReady()&&!busy&&navigator.onLine;
 const el=id=>document.getElementById(id);
 const ready=!!firebaseConfig && typeof firebaseConfig.apiKey==="string" && !!firebaseConfig.projectId;
