@@ -5,6 +5,9 @@ const SATURDAY_START=9; // Saturday full-day opening hour, adjustable
 const END_HOUR=21;
 const SEASON_START="2026-12-14"; // First practice week
 const BOOKING_START="2026-12-12"; // Early Saturday access approved by coordinator
+const WEDDING_DATES=new Set(["2026-12-30","2026-12-31"]);
+const MAKEUP_SUNDAY="2027-01-03";
+const MAKEUP_START=12, MAKEUP_END=17; // Provisional afternoon hours; coordinator can confirm.
 const GAME_START="2027-01-09"; // First Saturday games
 const SEASON_END="2027-03-07"; // Celebration date
 const weekdays=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
@@ -40,15 +43,17 @@ const isAdmin=()=>session&&admins.get(session.uid)?.active===true;
 const isCoach=()=>session&&(isAdmin()||coaches.get(session.uid)?.active===true);
 function setStatus(msg){el("system-status").textContent=msg}
 const practiceRows=[[2,17,"Gym 1","K4-K5","Broncos"],[2,17,"Gym 2","K4-K5","Chanticleers"],[2,18,"Gym 1","3rd-4th","Gators"],[2,18,"Gym 2","3rd-4th","Golden Eagles"],[2,19,"Gym 1","5th-8th","Minutemen"],[2,19,"Gym 2","5th-8th","Sooners"],[3,17,"Gym 1","K4-K5","Hokies"],[4,17,"Gym 2","K4-K5","Mountaineers"],[4,18,"Gym 1","1st-2nd","Red Raiders"],[4,18,"Gym 2","1st-2nd","Golden Bears"],[4,19,"Gym 1","3rd-4th","Buffaloes"],[4,19,"Gym 2","3rd-4th","Pirates"],[5,17,"Gym 1","1st-2nd","Golden Hurricane"],[5,17,"Gym 2","1st-2nd","Tar Heels"],[5,18,"Gym 1","3rd-4th","Trojans"],[5,18,"Gym 2","3rd-4th","Beavers"],[5,19,"Gym 1","5th-8th","Sycamores"],[5,19,"Gym 2","5th-8th","Wolfpack"],[2,18,"Lobby","1st-2nd","Rejoice"],[4,18.5,"Lobby","3rd-4th","Victory"],[5,18,"Lobby","1st-2nd","Excite"],[5,18.25,"Lobby 2","K4-K5","Energy"],[5,19,"Lobby","5th-8th","Impact"]];
-const practicesFor=d=>dateKey(d)>="2026-12-15"&&dateKey(d)<="2027-03-05"?practiceRows.filter(p=>p[0]===d.getDay()):[];
+const publishedPracticesFor=d=>dateKey(d)>="2026-12-15"&&dateKey(d)<="2027-03-05"?practiceRows.filter(p=>p[0]===d.getDay()):[];
+const practicesFor=d=>WEDDING_DATES.has(dateKey(d))?[]:publishedPracticesFor(d);
 function exactTime(h){return ((Math.floor(h)+11)%12+1)+":"+pad(Math.round((h%1)*60))+(h<12?" AM":" PM")}
 function slotInfo(d,h){
  const date=dateKey(d),id=keySlot(d,h),weekday=d.getDay();
  if(date>=GAME_START&&date<=SEASON_END&&weekday===6)return {type:"blocked",title:"Game day",detail:"Saturday gym reserved for Upward games",fixed:true};
  if(date<BOOKING_START||date>SEASON_END)return {type:"blocked",title:"Outside season",detail:"Bookings are not open for this date",fixed:true};
+ if(WEDDING_DATES.has(date))return {type:"blocked",title:"Wedding closure",detail:"Practice must be rescheduled",fixed:true};
  const assigned=practicesFor(d).filter(p=>p[1]===h&&p[2].startsWith("Gym"));
  if(assigned.length)return {type:"blocked",title:"Scheduled practice",detail:assigned.map(p=>p[4]+" ("+p[2]+", "+p[3]+")").join(" · "),fixed:true,practice:true};
- const confirmedOpen=(date>=SEASON_START&&weekday===1&&h===17)||(date>=SEASON_START&&weekday===3&&(h===18||h===19))||(weekday===6&&date<GAME_START&&h>=SATURDAY_START&&h<END_HOUR);
+ const confirmedOpen=(date>=SEASON_START&&weekday===1&&h===17)||(date>=SEASON_START&&weekday===3&&(h===18||h===19))||(weekday===6&&date<GAME_START&&h>=SATURDAY_START&&h<END_HOUR)||(date===MAKEUP_SUNDAY&&h>=MAKEUP_START&&h<MAKEUP_END);
  if(!confirmedOpen)return {type:"blocked",title:weekday===0||weekday===6||(weekday===3&&h===20)?"Unavailable":"Occupied",detail:weekday===0||weekday===6||(weekday===3&&h===20)?"Pending schedule confirmation":"Scheduled practice",fixed:true};
  if(!liveReady())return {type:"unverified",title:"Booking not verified",detail:session?"Checking live reservations":"Sign in to reserve this time",fixed:true};
  const specific=bookings.get(id);
@@ -58,7 +63,7 @@ function slotInfo(d,h){
  if(isPast(d,h))return {type:"blocked",title:"Past time",detail:"This time has already started or passed",fixed:true};
  return {type:"open",title:"Available",detail:"Open for a one-hour reservation · shared gym slot"};
 }
-function daySlots(d){return Array.from({length:END_HOUR-(d.getDay()===6?SATURDAY_START:17)},(_,i)=>{const h=(d.getDay()===6?SATURDAY_START:17)+i;return {h,slot:slotInfo(d,h)}})}
+function daySlots(d){const makeup=dateKey(d)===MAKEUP_SUNDAY;const start=makeup?MAKEUP_START:d.getDay()===6?SATURDAY_START:17,end=makeup?MAKEUP_END:END_HOUR;return Array.from({length:end-start},(_,i)=>{const h=start+i;return {h,slot:slotInfo(d,h)}})}
 function selectDate(d){if(dateKey(d)<BOOKING_START||dateKey(d)>SEASON_END)return;selected=d;bookingNotice="";render()}
 function render(){
  const start=dateAdd(selected,-selected.getDay()),end=dateAdd(start,6);
@@ -69,7 +74,7 @@ function render(){
  const all=daySlots(selected),openCount=all.filter(x=>x.slot.type==="open").length;
  el("selected-date").textContent=format(selected,{weekday:"long",month:"long",day:"numeric"});
  el("date-picker").value=dateKey(selected);el("previous-week").disabled=dateKey(start)<=BOOKING_START;el("next-week").disabled=dateKey(dateAdd(start,7))>SEASON_END;
- el("day-summary").textContent=selected.getDay()===6&&dateKey(selected)>=GAME_START?"Game day · no practice reservations":!liveReady()?"Live availability needs verification":openCount+" "+(openCount===1?"hour":"hours")+" available";
+ el("day-summary").textContent=WEDDING_DATES.has(dateKey(selected))?"Wedding closure · practices need rescheduling":selected.getDay()===6&&dateKey(selected)>=GAME_START?"Game day · no practice reservations":!liveReady()?"Live availability needs verification":openCount+" "+(openCount===1?"hour":"hours")+" available";
  el("booking-feedback").textContent=bookingNotice;
  const shown=all.filter(({slot})=>slotFilter==="all"||slot.type==="open"||slot.type==="unverified");
  if(!shown.length){const empty=document.createElement("p");empty.className="slot-empty";empty.textContent="No open hours on this date. Choose another day or show all times.";el("slots").append(empty)}
@@ -78,7 +83,7 @@ function render(){
    const meta=document.createElement("div"),heading=document.createElement("strong"),detail=document.createElement("small");
    heading.textContent=timeLabel(hour);detail.textContent=slot.type==="open"?"Shared gym · 60 minutes":slot.practice?slot.detail:slot.title+" · "+slot.detail;meta.append(heading,detail);
    const actions=document.createElement("div");actions.className="slot-actions";
-   const status=document.createElement("span");status.className="status "+(slot.type==="open"?"open":slot.type==="reserved"||slot.practice?"taken":"closed");status.textContent=slot.type==="open"?"OPEN":slot.type==="reserved"?"RESERVED":slot.type==="unverified"?"CHECK STATUS":slot.practice?"PRACTICE":slot.title==="Game day"?"GAME DAY":slot.title==="Occupied"?"OCCUPIED":"UNAVAILABLE";actions.append(status);
+   const status=document.createElement("span");status.className="status "+(slot.type==="open"?"open":slot.type==="reserved"||slot.practice?"taken":"closed");status.textContent=slot.type==="open"?"OPEN":slot.type==="reserved"?"RESERVED":slot.type==="unverified"?"CHECK STATUS":slot.practice?"PRACTICE":slot.title==="Game day"?"GAME DAY":slot.title==="Wedding closure"?"CLOSED":slot.title==="Occupied"?"OCCUPIED":"UNAVAILABLE";actions.append(status);
    if(canWrite() && slot.type==="open"){
       const b=document.createElement("button");b.className="btn primary";b.textContent="Reserve";b.onclick=()=>showReservation(selected,hour);actions.append(b);
    }
@@ -95,9 +100,10 @@ function render(){
  const heading=document.createElement("h2");heading.textContent="Team schedule";schedule.append(heading);
  for(const sport of ["Basketball","Cheerleading"]){
  const title=document.createElement("h3");title.textContent=sport;schedule.append(title);
- const rows=practicesFor(selected).filter(p=>p[2].startsWith("Gym")===(sport==="Basketball"));
+ const closure=WEDDING_DATES.has(dateKey(selected));
+ const rows=publishedPracticesFor(selected).filter(p=>p[2].startsWith("Gym")===(sport==="Basketball"));
  if(!rows.length){const empty=document.createElement("p");empty.textContent="No scheduled practices";schedule.append(empty)}
- for(const p of rows){const item=document.createElement("div");item.className="slot";const body=document.createElement("div"),name=document.createElement("strong"),detail=document.createElement("small");name.textContent=p[4];detail.textContent=exactTime(p[1])+" – "+exactTime(p[1]+1)+" · "+p[2]+" · "+p[3];body.append(name,detail);item.append(body);schedule.append(item)}
+ for(const p of rows){const item=document.createElement("div");item.className="slot";const body=document.createElement("div"),name=document.createElement("strong"),detail=document.createElement("small");name.textContent=p[4];detail.textContent=closure?"Reschedule required · wedding closure":exactTime(p[1])+" – "+exactTime(p[1]+1)+" · "+p[2]+" · "+p[3];body.append(name,detail);item.append(body);schedule.append(item)}
  }
  const games=document.createElement("p");games.textContent=selected.getDay()===6&&dateKey(selected)>=GAME_START&&dateKey(selected)<=SEASON_END?"Game day — matchups and times pending official schedule.":"Game schedule: matchups and times pending official schedule.";schedule.append(games);
  renderMyBookings();
@@ -115,6 +121,7 @@ el("previous-week").onclick=()=>selectDate(dateAdd(selected,-7)<parseKey(BOOKING
 el("next-week").onclick=()=>selectDate(dateAdd(selected,7)>parseKey(SEASON_END)?parseKey(SEASON_END):dateAdd(selected,7));
 el("date-picker").onchange=()=>{if(el("date-picker").value)selectDate(parseKey(el("date-picker").value))};
 el("today-button").onclick=()=>selectDate(easternToday()<parseKey(BOOKING_START)?parseKey(BOOKING_START):easternToday()>parseKey(SEASON_END)?parseKey(SEASON_END):easternToday());
+el("makeup-button").onclick=()=>selectDate(parseKey(MAKEUP_SUNDAY));
 el("saturday-button").onclick=()=>{const now=easternToday();const next=dateAdd(now,(6-now.getDay()+7)%7);selectDate(next<parseKey(BOOKING_START)?parseKey(BOOKING_START):next)};
 document.querySelectorAll("[data-slot-filter]").forEach(b=>b.onclick=()=>{slotFilter=b.dataset.slotFilter;document.querySelectorAll("[data-slot-filter]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));render()});
 el("next-open").onclick=()=>{if(!liveReady())return;let d=selected<easternToday()?easternToday():selected;for(;dateKey(d)<=SEASON_END;d=dateAdd(d,1)){if(daySlots(d).some(x=>x.slot.type==="open")){slotFilter="open";document.querySelectorAll("[data-slot-filter]").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.slotFilter==="open")));selectDate(d);return}}bookingNotice="No remaining verified open times in the season.";render()};
@@ -161,7 +168,7 @@ function renderMyBookings(){
  if(!liveReady()){list.append(node("p","muted","Your reservations will appear when live data is verified."));return}
  const entries=[...bookings.values()].filter(r=>r.kind==="reservation"&&r.uid===session.uid&&!isPast(parseKey(r.date),r.hour)).sort((a,b)=>a.date.localeCompare(b.date)||a.hour-b.hour);
  if(!entries.length){list.append(node("p","muted","No upcoming reservations. Choose an open time to book."));return}
- for(const r of entries){const row=node("div","my-booking-row"),info=node("div","coach-info"),actions=node("div","account-actions"),view=node("button","btn secondary","View"),cancel=node("button","btn secondary","Cancel");info.append(node("strong","",r.team),node("small","",format(parseKey(r.date),{weekday:"short",month:"short",day:"numeric"})+" · "+timeLabel(r.hour)));view.type=cancel.type="button";view.onclick=()=>selectDate(parseKey(r.date));cancel.disabled=!canWrite();cancel.onclick=()=>cancelBooking(parseKey(r.date),r.hour,r);actions.append(view,cancel);row.append(info,actions);list.append(row)}
+ for(const r of entries){const row=node("div","my-booking-row"),info=node("div","coach-info"),actions=node("div","account-actions"),view=node("button","btn secondary","View"),cancel=node("button","btn secondary","Cancel");info.append(node("strong","",r.team),node("small","",format(parseKey(r.date),{weekday:"short",month:"short",day:"numeric"})+" · "+timeLabel(r.hour)));if(WEDDING_DATES.has(r.date))info.append(node("small","closure-label","Wedding closure — cancel and rebook"));view.type=cancel.type="button";view.onclick=()=>selectDate(parseKey(r.date));cancel.disabled=!canWrite();cancel.onclick=()=>cancelBooking(parseKey(r.date),r.hour,r);actions.append(view,cancel);row.append(info,actions);list.append(row)}
 }
 const sameRecord=(a,b)=>a&&b&&a.uid===b.uid&&a.kind===b.kind&&a.createdAt?.isEqual?.(b.createdAt)===true;
 async function removeSlot(d,h,record){
@@ -186,12 +193,12 @@ function adminAction(d,h,slot){
  }
  if(slot.record){if(confirm("Remove this reservation or blocked hour?"))removeSlot(d,h,slot.record);return}
  if(slot.type!=="open")return;
- adminSlot={d,h};el("block-form").reset();el("block-error").textContent="";el("block-details").textContent=format(d,{weekday:"long",month:"long",day:"numeric"})+" · "+timeLabel(h);el("block-dialog").showModal();
+ adminSlot={d,h};el("block-form").reset();el("block-repeat").querySelector('option[value="weekly"]').disabled=dateKey(d)===MAKEUP_SUNDAY;el("block-error").textContent="";el("block-details").textContent=format(d,{weekday:"long",month:"long",day:"numeric"})+" · "+timeLabel(h);el("block-dialog").showModal();
 }
 el("block-form").addEventListener("submit",async e=>{
  e.preventDefault();if(e.submitter?.value==="cancel"){el("block-dialog").close();return}
  if(!adminSlot||!canWrite()||!isAdmin())return;
- const {d,h}=adminSlot,uid=session.uid,reason=el("block-reason").value.trim(),weekly=el("block-repeat").value==="weekly";
+ const {d,h}=adminSlot,uid=session.uid,reason=el("block-reason").value.trim(),weekly=el("block-repeat").value==="weekly"&&dateKey(d)!==MAKEUP_SUNDAY;
  if(!reason||slotInfo(d,h).type!=="open"){el("block-error").textContent="Choose a reason and an available time.";return}
  busy=true;el("block-submit").disabled=true;render();
  try{
@@ -232,7 +239,7 @@ function syncData(){
  if(dataListeners.length)return;
  const uid=session.uid,generation=dataGeneration;
  for(const name of ["slots","holds","rules"]){
-  const ref=name==="rules"?api.doc(db,"schedulerStatus","launch-v3"):api.collection(db,name);
+  const ref=name==="rules"?api.doc(db,"schedulerStatus","launch-v4"):api.collection(db,name);
   dataListeners.push(api.onSnapshot(ref,{includeMetadataChanges:true},snap=>{
     if(session?.uid!==uid||generation!==dataGeneration)return;
     live[name]=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites;
@@ -313,12 +320,13 @@ function openTeam(p){
  const section=el("team-detail");section.hidden=false;section.replaceChildren();
  const back=node("button","back-teams","‹ All matching teams");back.type="button";back.onclick=()=>{closeTeam();el("team-search").focus()};section.append(back);
  const top=node("div","team-detail-top");const type=node("span","kicker",teamSport(p)+" · "+p[3]);const title=node("h2","",p[4]);title.id="team-title";top.append(type,title,node("p","",names[p[0]]+"s · "+timeRange(p)+" · The Foundery – "+p[2]));section.append(top);
- const dates=teamDates(p),next=dates.find(d=>dateKey(d)>dateKey(easternToday())||(dateKey(d)===dateKey(easternToday())&&p[1]+1>easternHour()));
+ const dates=teamDates(p),affected=dates.some(d=>WEDDING_DATES.has(dateKey(d))),next=dates.find(d=>!WEDDING_DATES.has(dateKey(d))&&(dateKey(d)>dateKey(easternToday())||(dateKey(d)===dateKey(easternToday())&&p[1]+1>easternHour())));
+ if(affected){const alert=node("aside","schedule-alert");alert.append(node("strong","","Practice change: "+(p[0]===3?"December 30":"December 31")),node("p","","The original practice must be rescheduled due to a wedding. Makeup dates are January 2 and 3. Your coach will confirm the replacement time."));section.append(alert)}
  const nextCard=node("div","next-practice");nextCard.append(node("span","kicker",next?"NEXT SCHEDULED PRACTICE":"SEASON COMPLETE"),node("strong","",next?parentDate(next):"All 12 published practice dates have passed."));if(next)nextCard.append(node("span","",timeRange(p)+" · "+p[2]));section.append(nextCard);
  const actions=node("div","team-actions");const copy=node("button","btn secondary","Share team schedule");copy.type="button";copy.onclick=async()=>{try{if(navigator.share){await navigator.share({title:p[4]+" | Upward schedule",url:location.href})}else if(navigator.clipboard){await navigator.clipboard.writeText(location.href);copy.textContent="Link copied"}else{window.prompt("Copy this team schedule link:",location.href)}}catch(e){if(e.name!=="AbortError")window.prompt("Copy this team schedule link:",location.href)}};actions.append(copy);section.append(actions);
  section.append(node("h3","season-list-heading","Full practice schedule · 12 dates"));
  const list=node("div","practice-date-list");
- dates.forEach((d,i)=>{const item=node("div","practice-date-row"+(next&&dateKey(d)===dateKey(next)?" next-date":""));const date=node("div","date-tile");date.append(node("span","",d.toLocaleDateString("en-US",{month:"short"})),node("b","",String(d.getDate())));const info=node("div","practice-date-info");info.append(node("strong","",parentDate(d)),node("small","",timeRange(p)+" · "+p[2]));const week=node("span","practice-week",["2026-12-24","2026-12-25","2026-12-31","2027-01-01"].includes(dateKey(d))?"Confirm holiday":"Week "+(i+1));item.append(date,info,week);list.append(item)});section.append(list);
+ dates.forEach((d,i)=>{const item=node("div","practice-date-row"+(WEDDING_DATES.has(dateKey(d))?" reschedule-date":next&&dateKey(d)===dateKey(next)?" next-date":""));const date=node("div","date-tile");date.append(node("span","",d.toLocaleDateString("en-US",{month:"short"})),node("b","",String(d.getDate())));const info=node("div","practice-date-info");info.append(node("strong","",parentDate(d)),node("small","",WEDDING_DATES.has(dateKey(d))?"Wedding closure · makeup time pending":timeRange(p)+" · "+p[2]));const week=node("span","practice-week",WEDDING_DATES.has(dateKey(d))?"Reschedule":["2026-12-24","2026-12-25","2026-12-31","2027-01-01"].includes(dateKey(d))?"Confirm holiday":"Week "+(i+1));item.append(date,info,week);list.append(item)});section.append(list);
 }
 
 /* Self-service accounts; Firebase rules are the authoritative access control. */

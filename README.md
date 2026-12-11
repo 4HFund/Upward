@@ -29,3 +29,7 @@ Share https://4hfund.github.io/Upward/?register=1 with coaches. They create an E
 Test with a separate coach account: register, verify, submit request, check no reservation access before approval, approve from the admin account, sign in as coach, test booking, then disable and verify access is removed. Test that signed-out users and non-admins cannot list coaches or change their roles.
 
 The calendar shows verified daily open-hour counts, supports date jumps and open-time filtering, and provides a personal upcoming reservations list. The v3 scheduler status rule gates Saturday bookings until the newest full rules are published. Administrators can block a single slot or create a recurring hold with a reason.
+
+## Wedding closure and makeup availability
+
+December 30 and 31 are closed; the seven affected team practices are marked reschedule required. Makeup dates are January 2 (9 AM–9 PM) and January 3 (noon–5 PM, provisional interpretation of afternoon; confirm with coordinator). No replacement team time is assigned automatically. Existing bookings on closure dates must be reviewed and canceled/rebooked by their owners or an administrator. Sunday makeup holds are single-date only. Publish the v4 Firestore rules before enabling the revised availability.

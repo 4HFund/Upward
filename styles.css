@@ -46,3 +46,12 @@ dialog select{display:block;width:100%;margin-top:6px}
 .booking-policy{max-width:680px}
 #booking-feedback:empty{display:none}
 @media(max-width:600px){.calendar-tools{gap:7px}.calendar-tools .btn{padding:9px 12px}.date-control{flex:1;justify-content:space-between;min-width:100%;margin-top:3px}.day small{font-size:8px}.my-booking-row{flex-wrap:wrap}.day-detail{align-items:flex-start}}
+
+/* High-contrast authentication controls and schedule change notices. */
+.topnav #login-button{background:#f0c77e!important;color:#19140d!important;border:1px solid #f0c77e!important;font-weight:800;font-size:13px;min-height:44px;padding:11px 17px;white-space:nowrap;box-shadow:0 2px 12px #0003}
+.topnav #logout-button{background:#24272a!important;color:#f5f5f4!important;border:1px solid #65696b!important;font-weight:750;font-size:13px;min-height:44px;padding:10px 16px}
+.topnav #login-button:focus-visible,.topnav #logout-button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.schedule-alert{margin:15px 0;padding:14px 16px;border:1px solid #8c754b;border-left:3px solid #eac47e;border-radius:10px;background:#30291e;color:#f7e1b8;font-size:13px;line-height:1.6}
+.schedule-alert strong{font-size:14px}.schedule-alert p{margin:5px 0 0}
+.practice-date-row.reschedule-date{border-left:3px solid #d9b574}.reschedule-date .practice-week,.closure-label{color:#f0ce8c!important}
+@media(max-width:600px){.topnav #login-button,.topnav #logout-button{font-size:12px;padding:10px 13px}.topnav>span{max-width:145px}.schedule-alert{padding:12px}}
