@@ -33,3 +33,7 @@ The calendar shows verified daily open-hour counts, supports date jumps and open
 ## Wedding closure and makeup availability
 
 December 30 and 31 are closed; the seven affected team practices are marked reschedule required. Makeup dates are January 2 (9 AM–9 PM) and January 3 (noon–5 PM, provisional interpretation of afternoon; confirm with coordinator). No replacement team time is assigned automatically. Existing bookings on closure dates must be reviewed and canceled/rebooked by their owners or an administrator. Sunday makeup holds are single-date only. Publish the v4 Firestore rules before enabling the revised availability.
+
+## Simplified interface
+
+The page prioritizes Find my team and Book gym time. Parents search immediately, with optional sport/grade filters; coaches see a sign-in screen before the calendar and available hours first. Additional dates, daily practice details and technical connection information are in expandable sections. Existing scheduling and Firestore rules are unchanged.
