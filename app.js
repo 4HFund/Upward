@@ -21,7 +21,7 @@ let selected=today<parseKey(SEASON_START)?parseKey(SEASON_START):today;
 let session=null, auth=null, db=null, api=null, unsubscribe=null;
 let bookings=new Map(),holds=new Map(), coaches=new Map(), admins=new Map();
 let activeSlot=null;
-let currentView="parent", adminList=new Map(), adminUnsub=null, adminListFresh=false, adminFilter="all", adminError="", accountBusy=false, adminBusy=new Set();
+let currentView="parent", adminList=new Map(), adminUnsub=null, adminListFresh=false, adminFilter="all", adminError="", adminNotice="", accountBusy=false, adminBusy=new Set();
 const adminVerified=()=>navigator.onLine&&connected&&authKnown&&roleReady.admin&&isAdmin();
 const coachStatus=r=>r.active===true?"approved":r.reviewed===false?"pending":"disabled";
 let connected=false, authKnown=false, roleReady={coach:false,admin:false}, live={slots:false,holds:false,rules:false}, dataListeners=[], serviceError="", busy=false;
@@ -166,7 +166,7 @@ async function adminAction(d,h,slot){
   }
  }catch(err){alert("Unable to save. "+err.message)}
 }
-function stopAdminList(){if(adminUnsub)adminUnsub();adminUnsub=null;adminList=new Map();adminListFresh=false;adminError="";adminBusy.clear()}
+function stopAdminList(){if(adminUnsub)adminUnsub();adminUnsub=null;adminList=new Map();adminListFresh=false;adminError="";adminNotice="";adminBusy.clear()}
 function syncAdminList(){
  if(!adminVerified()){stopAdminList();return}
  if(adminUnsub)return;
@@ -364,7 +364,7 @@ function renderAdmin(){
  const list=el("coach-list");list.replaceChildren();
  const entries=adminListFresh?[...adminList.entries()]:[];
  for(const s of ["pending","approved","disabled"])el("count-"+s).textContent=adminListFresh?String(entries.filter(([,r])=>coachStatus(r)===s).length):"—";
- el("admin-message").textContent=adminError||(!adminListFresh?"Verifying coach list…":"");
+ el("admin-message").textContent=adminError||(!adminListFresh?"Verifying coach list…":adminNotice);
  if(!adminListFresh)return;
  const q=el("coach-search").value.trim().toLowerCase();
  const order={pending:0,approved:1,disabled:2};
@@ -384,7 +384,7 @@ async function reviewCoach(id,record,active){
  if(!adminVerified()||!adminListFresh||adminBusy.has(id)||id===session.uid)return;
  const label=active?"Approve":coachStatus(record)==="pending"?"Decline":"Disable";
  if(!confirm(label+" coach access for "+(record.name||record.email||id)+"?"))return;
- const adminUid=session.uid;adminBusy.add(id);renderAdmin();
+ const adminUid=session.uid;adminNotice="";adminBusy.add(id);renderAdmin();
  try{
    const ref=api.doc(db,"coaches",id);
    await api.runTransaction(db,async tx=>{
@@ -393,8 +393,8 @@ async function reviewCoach(id,record,active){
      if(!adminVerified()||session.uid!==adminUid)throw Error("Administrator access is unavailable.");
      tx.update(ref,{active,reviewed:true,reviewedAt:api.serverTimestamp(),reviewedBy:adminUid});
    });
-   if(session?.uid===adminUid)el("admin-message").textContent="Coach access updated.";
- }catch(err){if(session?.uid===adminUid)el("admin-message").textContent="Unable to update coach access. Refresh and try again."}
+   if(session?.uid===adminUid)adminNotice="Coach access updated.";
+ }catch(err){if(session?.uid===adminUid)adminNotice="Unable to update coach access. Refresh and try again."}
  finally{adminBusy.delete(id);renderAdmin()}
 }
 el("admin-tab").onclick=()=>setView("admin");
@@ -403,7 +403,7 @@ document.querySelectorAll("[data-coach-filter]").forEach(b=>b.onclick=()=>{admin
 el("share-registration").onclick=async()=>{
  if(!adminVerified())return;
  const url=new URL(location.href);url.search="";url.searchParams.set("register","1");
- try{if(navigator.share)await navigator.share({title:"Upward coach registration",url:url.href});else if(navigator.clipboard){await navigator.clipboard.writeText(url.href);el("admin-message").textContent="Registration link copied."}else window.prompt("Copy this registration link:",url.href)}
+ try{if(navigator.share)await navigator.share({title:"Upward coach registration",url:url.href});else if(navigator.clipboard){await navigator.clipboard.writeText(url.href);adminNotice="Registration link copied.";renderAdmin()}else window.prompt("Copy this registration link:",url.href)}
  catch(err){if(err.name!=="AbortError")window.prompt("Copy this registration link:",url.href)}
 };
 
