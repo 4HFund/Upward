@@ -388,29 +388,31 @@ function relativeDay(d){
  return days===0?"Today":days===1?"Tomorrow":days>1?"In "+days+" days":"";
 }
 function eventRow(event,featured=false){
- const {p,d,closed}=event,card=node("article",featured?"central-event featured-event":"central-event"),head=node("div","event-heading"),meta=node("div","event-info");
- head.append(node("span","event-type",closed?"RESCHEDULE REQUIRED":featured?"NEXT PRACTICE":"PRACTICE"),node("span","event-countdown",closed?"":relativeDay(d)));
- meta.append(node("strong","event-team",p[4]),node("span","event-date",parentDate(d)),node("span","event-time",closed?"Wedding closure · new time pending":timeRange(p)+" · "+p[2]));
+ const {p,d,closed}=event,card=node("article",featured?"central-event featured-event":"central-event"),tile=node("div","event-date-tile"),meta=node("div","event-info");
+ tile.append(node("span","",format(d,{month:"short"})),node("b","",String(d.getDate())));
+ meta.append(node("span","event-type",closed?"Reschedule required":featured?"Next practice · "+relativeDay(d):relativeDay(d)||"Practice"),node("strong","event-team",p[4]),node("span","event-date",format(d,{weekday:"long"})+" · "+(closed?"New time pending":timeRange(p))),node("span","event-time",closed?"Wedding closure":p[2]+" · "+teamSport(p)));
  if(!closed&&["2026-12-24","2026-12-25","2027-01-01"].includes(dateKey(d)))meta.append(node("small","event-note","Confirm holiday practice with your coach."));
- const details=makeButton("Team schedule ›","event-link",()=>openTeam(p));card.append(head,meta,details);if(closed)card.classList.add("event-closed");return card;
+ const details=makeButton("›","event-link",()=>openTeam(p));details.setAttribute("aria-label","View "+p[4]+" schedule");card.append(tile,meta,details);if(closed)card.classList.add("event-closed");return card;
 }
 function renderFamily(){
  const home=el("home-upcoming"),chips=el("home-teams"),schedule=el("family-schedule-list"),updates=el("home-updates"),game=el("game-day-card");
  home.replaceChildren();chips.replaceChildren();schedule.replaceChildren();updates.replaceChildren();game.replaceChildren();
  const picks=teams.filter(p=>followed.has(p[4])),events=familyEvents(),active=events.filter(e=>!e.closed);
- el("home-heading").textContent=picks.length?"Your Upward season":"Welcome to Upward";
- el("home-intro").textContent=picks.length?picks.length===1?"Following "+picks[0][4]:"Following "+picks.length+" teams":"Follow your teams to see what's coming up.";
- el("edit-teams").textContent=picks.length?"Edit teams":"Choose teams";
+ el("home-today").textContent=format(easternToday(),{weekday:"long",month:"long",day:"numeric"});
+ el("home-heading").textContent=picks.length?"Upcoming":"Your season";
+ el("home-intro").hidden=true;
+ el("edit-teams").hidden=!picks.length;
+ el("edit-teams").textContent="Edit teams";
  el("home-schedule").hidden=!picks.length;
  el("calendar-export").hidden=!active.length;el("calendar-note").hidden=!active.length;
  for(const p of picks)chips.append(makeButton(p[4],"team-pill",()=>openTeam(p)));
  if(!picks.length){
-   const welcome=node("div","central-empty"),title=node("h3","","Make it yours"),desc=node("p","","Choose your child's teams once. We'll remember them on this device.");
-   welcome.append(title,desc,makeButton("Choose my teams","btn primary wide-action",openFollow),makeButton("Browse all teams","btn secondary wide-action",()=>{closeTeam();setView("parent")}));home.append(welcome);
-   schedule.append(node("p","muted","Choose teams to build your personal schedule."),makeButton("Choose my teams","btn primary wide-action",openFollow));
+   const welcome=node("div","central-empty team-setup"),title=node("h3","","Follow your teams"),desc=node("p","","Keep practices, games and updates for your family in one place.");
+   welcome.append(title,desc,makeButton("Select teams","btn primary wide-action",openFollow));home.append(welcome);
+   schedule.append(node("p","muted","Select teams to see your schedule."),makeButton("Select teams","btn primary wide-action",openFollow));
  }else{
    const first=active[0];
-   if(first)home.append(eventRow(first,true));else home.append(node("p","central-empty","No upcoming confirmed-time practices."));
+   if(first)home.append(eventRow(first,true));else home.append(node("p","central-empty","No upcoming scheduled practices."));
    const nextByTeam=new Set(first?[first.p[4]]:[]);for(const event of active){if(nextByTeam.has(event.p[4]))continue;home.append(eventRow(event));nextByTeam.add(event.p[4])}
    if(!events.length)schedule.append(node("p","central-empty","No remaining published practices for your teams."));
    let last="";for(const event of events){const date=dateKey(event.d);if(date!==last){schedule.append(node("h3","schedule-date-heading",parentDate(event.d)));last=date}schedule.append(eventRow(event))}
@@ -419,11 +421,12 @@ function renderFamily(){
  const now=dateKey(easternToday());
  if(now<="2027-01-03"){
    const affected=picks.filter(p=>p[0]===3||p[0]===4);
-   const alert=node("article","schedule-alert compact-alert");
-   alert.append(node("strong","",affected.length?"Practice change for "+affected.map(p=>p[4]).join(", "):"Dec 30–31 schedule change"),node("p","","Wedding closure. Makeup dates: Jan 2–3. Your coach will confirm the new time."));updates.append(alert);
+   const alert=node("article","news-row"),icon=node("span","news-mark","!"),info=node("div","news-info");
+   info.append(node("span","news-label","Schedule change"),node("strong","",affected.length?"Dec 30–31 · "+affected.map(p=>p[4]).join(", "):"Dec 30–31 practices"),node("p","","Gym closed for a wedding. Makeup dates Jan 2–3; confirm times with your coach."));alert.append(icon,info);updates.append(alert);
  }else updates.append(node("p","muted","No additional updates posted."));
  const gameDay=now>=GAME_START&&now<=SEASON_END&&easternToday().getDay()===6;
- game.append(node("strong","",gameDay?"It's game day!":now<GAME_START?"Games begin January 9":"2027 game season"),node("p","muted","Official matchups and game times have not been added yet."));
+ const icon=node("span","news-mark game-mark","09"),info=node("div","news-info");
+ info.append(node("span","news-label","Game day"),node("strong","",gameDay?"It's game day":now<GAME_START?"Season tips off January 9":"2027 game season"),node("p","","Game times and matchups coming soon."));game.append(icon,info);
 }
 function calendarEscape(s){return String(s).replace(/\\/g,"\\\\").replace(/\r?\n/g,"\\n").replace(/,/g,"\\,").replace(/;/g,"\\;")}
 function utcCalendarTime(d,h){
