@@ -4,6 +4,7 @@ const TZ="America/New_York";
 const SATURDAY_START=9; // Saturday full-day opening hour, adjustable
 const END_HOUR=21;
 const SEASON_START="2026-12-14"; // First practice week
+const BOOKING_START="2026-12-12"; // Early Saturday access approved by coordinator
 const GAME_START="2027-01-09"; // First Saturday games
 const SEASON_END="2027-03-07"; // Celebration date
 const weekdays=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
@@ -17,10 +18,10 @@ function easternToday(){const p=new Intl.DateTimeFormat("en-US",{timeZone:TZ,yea
 let today=easternToday();
 function easternHour(){const parts=new Intl.DateTimeFormat("en-US",{timeZone:TZ,hour:"numeric",minute:"numeric",hourCycle:"h23"}).formatToParts(new Date());return Number(parts.find(p=>p.type==="hour").value)+Number(parts.find(p=>p.type==="minute").value)/60}
 const isPast=(d,h)=>dateKey(d)<dateKey(easternToday())||(dateKey(d)===dateKey(easternToday())&&h<=easternHour());
-let selected=today<parseKey(SEASON_START)?parseKey(SEASON_START):today;
+let selected=today<parseKey(BOOKING_START)?parseKey(BOOKING_START):today>parseKey(SEASON_END)?parseKey(SEASON_END):today;
 let session=null, auth=null, db=null, api=null, unsubscribe=null;
 let bookings=new Map(),holds=new Map(), coaches=new Map(), admins=new Map();
-let activeSlot=null;
+let activeSlot=null, slotFilter="all", adminSlot=null, bookingNotice="";
 let currentView="parent", adminList=new Map(), adminUnsub=null, adminListFresh=false, adminFilter="all", adminError="", adminNotice="", accountBusy=false, adminBusy=new Set();
 const adminVerified=()=>navigator.onLine&&connected&&authKnown&&roleReady.admin&&isAdmin();
 const coachStatus=r=>r.active===true?"approved":r.reviewed===false?"pending":"disabled";
@@ -44,12 +45,12 @@ function exactTime(h){return ((Math.floor(h)+11)%12+1)+":"+pad(Math.round((h%1)*
 function slotInfo(d,h){
  const date=dateKey(d),id=keySlot(d,h),weekday=d.getDay();
  if(date>=GAME_START&&date<=SEASON_END&&weekday===6)return {type:"blocked",title:"Game day",detail:"Saturday gym reserved for Upward games",fixed:true};
- if(date<SEASON_START||date>SEASON_END)return {type:"blocked",title:"Outside season",detail:"Bookings are not open for this date"};
+ if(date<BOOKING_START||date>SEASON_END)return {type:"blocked",title:"Outside season",detail:"Bookings are not open for this date",fixed:true};
  const assigned=practicesFor(d).filter(p=>p[1]===h&&p[2].startsWith("Gym"));
  if(assigned.length)return {type:"blocked",title:"Scheduled practice",detail:assigned.map(p=>p[4]+" ("+p[2]+", "+p[3]+")").join(" · "),fixed:true,practice:true};
- const confirmedOpen=(weekday===1&&h===17)||(weekday===3&&(h===18||h===19));
+ const confirmedOpen=(date>=SEASON_START&&weekday===1&&h===17)||(date>=SEASON_START&&weekday===3&&(h===18||h===19))||(weekday===6&&date<GAME_START&&h>=SATURDAY_START&&h<END_HOUR);
  if(!confirmedOpen)return {type:"blocked",title:weekday===0||weekday===6||(weekday===3&&h===20)?"Unavailable":"Occupied",detail:weekday===0||weekday===6||(weekday===3&&h===20)?"Pending schedule confirmation":"Scheduled practice",fixed:true};
- if(!liveReady())return {type:"unverified",title:"Not verified",detail:session?"Waiting for live reservation data":"Sign in to check live availability",fixed:true};
+ if(!liveReady())return {type:"unverified",title:"Booking not verified",detail:session?"Checking live reservations":"Sign in to reserve this time",fixed:true};
  const specific=bookings.get(id);
  if(specific)return {type:specific.kind==="block"?"blocked":"reserved",title:specific.kind==="block"?"Unavailable":specific.team||"Reserved",detail:specific.kind==="block"?(specific.reason||"Blocked by coordinator"):(specific.coach||"Coach"),id,record:specific};
  const weekly=holds.get(weekday+"_"+pad(h));
@@ -57,24 +58,32 @@ function slotInfo(d,h){
  if(isPast(d,h))return {type:"blocked",title:"Past time",detail:"This time has already started or passed",fixed:true};
  return {type:"open",title:"Available",detail:"Open for a one-hour reservation · shared gym slot"};
 }
+function daySlots(d){return Array.from({length:END_HOUR-(d.getDay()===6?SATURDAY_START:17)},(_,i)=>{const h=(d.getDay()===6?SATURDAY_START:17)+i;return {h,slot:slotInfo(d,h)}})}
+function selectDate(d){if(dateKey(d)<BOOKING_START||dateKey(d)>SEASON_END)return;selected=d;bookingNotice="";render()}
 function render(){
  const start=dateAdd(selected,-selected.getDay()),end=dateAdd(start,6);
  el("week-label").textContent=format(start,{month:"short",day:"numeric"})+" – "+format(end,{month:"short",day:"numeric",year:"numeric"});
  el("days").replaceChildren();
- for(let i=0;i<7;i++){const d=dateAdd(start,i),button=document.createElement("button");button.className="day"+(dateKey(d)===dateKey(selected)?" active":"")+(dateKey(d)===dateKey(today)?" today":"");button.innerHTML="<span>"+weekdays[i]+"</span><b>"+d.getDate()+"</b>";button.setAttribute("aria-label",names[i]+", "+format(d,{month:"long",day:"numeric"}));button.onclick=()=>{selected=d;render()};el("days").append(button)}
+ for(let i=0;i<7;i++){const d=dateAdd(start,i),button=document.createElement("button");button.className="day"+(dateKey(d)===dateKey(selected)?" active":"")+(dateKey(d)===dateKey(today)?" today":"");button.innerHTML="<span>"+weekdays[i]+"</span><b>"+d.getDate()+"</b>";const available=daySlots(d).filter(x=>x.slot.type==="open").length;const candidate=daySlots(d).filter(x=>x.slot.type==="unverified").length;const label=available?available+" open":candidate?"Check":d.getDay()===6&&dateKey(d)>=GAME_START&&dateKey(d)<=SEASON_END?"Games":"—";const count=document.createElement("small");count.textContent=label;count.className=available?"day-open":"";button.append(count);button.disabled=dateKey(d)<BOOKING_START||dateKey(d)>SEASON_END;button.setAttribute("aria-pressed",String(dateKey(d)===dateKey(selected)));button.setAttribute("aria-label",names[i]+", "+format(d,{month:"long",day:"numeric"})+", "+label);button.onclick=()=>selectDate(d);el("days").append(button)}
  el("slots").replaceChildren();
- const startHour=selected.getDay()===6?SATURDAY_START:17;
- for(let hour=startHour;hour<END_HOUR;hour++){
-   const slot=slotInfo(selected,hour),line=document.createElement("div");line.className="slot";
+ const all=daySlots(selected),openCount=all.filter(x=>x.slot.type==="open").length;
+ el("selected-date").textContent=format(selected,{weekday:"long",month:"long",day:"numeric"});
+ el("date-picker").value=dateKey(selected);el("previous-week").disabled=dateKey(start)<=BOOKING_START;el("next-week").disabled=dateKey(dateAdd(start,7))>SEASON_END;
+ el("day-summary").textContent=selected.getDay()===6&&dateKey(selected)>=GAME_START?"Game day · no practice reservations":!liveReady()?"Live availability needs verification":openCount+" "+(openCount===1?"hour":"hours")+" available";
+ el("booking-feedback").textContent=bookingNotice;
+ const shown=all.filter(({slot})=>slotFilter==="all"||slot.type==="open"||slot.type==="unverified");
+ if(!shown.length){const empty=document.createElement("p");empty.className="slot-empty";empty.textContent="No open hours on this date. Choose another day or show all times.";el("slots").append(empty)}
+ for(const {h:hour,slot} of shown){
+   const line=document.createElement("div");line.className="slot";
    const meta=document.createElement("div"),heading=document.createElement("strong"),detail=document.createElement("small");
-   heading.textContent=timeLabel(hour);detail.textContent=slot.type==="open"?"Available":slot.practice?slot.detail:slot.title+" · "+slot.detail;meta.append(heading,detail);
+   heading.textContent=timeLabel(hour);detail.textContent=slot.type==="open"?"Shared gym · 60 minutes":slot.practice?slot.detail:slot.title+" · "+slot.detail;meta.append(heading,detail);
    const actions=document.createElement("div");actions.className="slot-actions";
    const status=document.createElement("span");status.className="status "+(slot.type==="open"?"open":slot.type==="reserved"||slot.practice?"taken":"closed");status.textContent=slot.type==="open"?"OPEN":slot.type==="reserved"?"RESERVED":slot.type==="unverified"?"CHECK STATUS":slot.practice?"PRACTICE":slot.title==="Game day"?"GAME DAY":slot.title==="Occupied"?"OCCUPIED":"UNAVAILABLE";actions.append(status);
    if(canWrite() && slot.type==="open"){
       const b=document.createElement("button");b.className="btn primary";b.textContent="Reserve";b.onclick=()=>showReservation(selected,hour);actions.append(b);
    }
    if(canWrite() && isAdmin() && !slot.fixed){
-      const b=document.createElement("button");b.className="btn secondary";b.textContent=slot.type==="open"?"Block slot":slot.record?"Manage":"Edit weekly hold";b.onclick=()=>adminAction(selected,hour,slot);actions.append(b);
+      const b=document.createElement("button");b.className="btn secondary";b.textContent=slot.type==="open"?"Block":slot.record?"Remove":"Remove hold";b.onclick=()=>adminAction(selected,hour,slot);actions.append(b);
    }else if(canWrite() && slot.record?.uid===session?.uid && slot.type==="reserved"){
       const b=document.createElement("button");b.className="btn secondary";b.textContent="Cancel";b.onclick=()=>cancelBooking(selected,hour,slot.record);actions.append(b);
    }
@@ -91,6 +100,7 @@ function render(){
  for(const p of rows){const item=document.createElement("div");item.className="slot";const body=document.createElement("div"),name=document.createElement("strong"),detail=document.createElement("small");name.textContent=p[4];detail.textContent=exactTime(p[1])+" – "+exactTime(p[1]+1)+" · "+p[2]+" · "+p[3];body.append(name,detail);item.append(body);schedule.append(item)}
  }
  const games=document.createElement("p");games.textContent=selected.getDay()===6&&dateKey(selected)>=GAME_START&&dateKey(selected)<=SEASON_END?"Game day — matchups and times pending official schedule.":"Game schedule: matchups and times pending official schedule.";schedule.append(games);
+ renderMyBookings();
  el("whoami").textContent=session?.email||"";
  el("login-button").hidden=!!session||!connected;
  el("logout-button").hidden=!session;
@@ -101,8 +111,13 @@ function render(){
  setStatus(message?"Booking unavailable until verified":"Live schedule · Coach access");
  renderAccount();renderAdmin();
 }
-el("previous-week").onclick=()=>{selected=dateAdd(selected,-7);render()};
-el("next-week").onclick=()=>{selected=dateAdd(selected,7);render()};
+el("previous-week").onclick=()=>selectDate(dateAdd(selected,-7)<parseKey(BOOKING_START)?parseKey(BOOKING_START):dateAdd(selected,-7));
+el("next-week").onclick=()=>selectDate(dateAdd(selected,7)>parseKey(SEASON_END)?parseKey(SEASON_END):dateAdd(selected,7));
+el("date-picker").onchange=()=>{if(el("date-picker").value)selectDate(parseKey(el("date-picker").value))};
+el("today-button").onclick=()=>selectDate(easternToday()<parseKey(BOOKING_START)?parseKey(BOOKING_START):easternToday()>parseKey(SEASON_END)?parseKey(SEASON_END):easternToday());
+el("saturday-button").onclick=()=>{const now=easternToday();const next=dateAdd(now,(6-now.getDay()+7)%7);selectDate(next<parseKey(BOOKING_START)?parseKey(BOOKING_START):next)};
+document.querySelectorAll("[data-slot-filter]").forEach(b=>b.onclick=()=>{slotFilter=b.dataset.slotFilter;document.querySelectorAll("[data-slot-filter]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));render()});
+el("next-open").onclick=()=>{if(!liveReady())return;let d=selected<easternToday()?easternToday():selected;for(;dateKey(d)<=SEASON_END;d=dateAdd(d,1)){if(daySlots(d).some(x=>x.slot.type==="open")){slotFilter="open";document.querySelectorAll("[data-slot-filter]").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.slotFilter==="open")));selectDate(d);return}}bookingNotice="No remaining verified open times in the season.";render()};
 el("login-button").onclick=()=>{el("auth-error").textContent="";el("auth-dialog").showModal()};
 el("logout-button").onclick=async()=>{if(auth)await api.signOut(auth)};
 el("auth-form").addEventListener("submit",async e=>{
@@ -116,7 +131,7 @@ el("auth-form").addEventListener("submit",async e=>{
 function showReservation(d,h){
  if(!canWrite()||slotInfo(d,h).type!=="open")return;
  activeSlot={d,h};el("reserve-title").textContent="Reserve practice";el("reserve-details").textContent=format(d,{weekday:"long",month:"long",day:"numeric"})+" · "+timeLabel(h);
- el("reserve-error").textContent="";el("reserve-form").reset();el("reserve-dialog").showModal();
+ el("reserve-error").textContent="";el("reserve-form").reset();const profile=coaches.get(session.uid);el("team-input").value=(profile?.team||"").slice(0,70);el("coach-input").value=(profile?.name||"").slice(0,70);el("reserve-dialog").showModal();
 }
 el("reserve-form").addEventListener("submit",async e=>{
  e.preventDefault();
@@ -135,41 +150,69 @@ el("reserve-form").addEventListener("submit",async e=>{
    if(session?.uid!==uid||!liveReady()||isPast(d,h))throw new Error("Booking is no longer available.");
    transaction.set(ref,{date:dateKey(d),hour:h,kind:"reservation",team,coach,uid,createdAt:api.serverTimestamp()});
   });
-  el("reserve-dialog").close();
- }catch(err){el("reserve-error").textContent=err.message||"Reservation could not be saved."}
+  el("reserve-dialog").close();bookingNotice="Reservation confirmed: "+format(d,{weekday:"short",month:"short",day:"numeric"})+" · "+timeLabel(h)+". See My reservations below.";
+ }catch(err){el("reserve-error").textContent=err.code==="permission-denied"?"Booking was not authorized. Ask the coordinator to publish the latest rules.":err.message||"Reservation could not be saved."}
  finally{busy=false;submit.disabled=false;render()}
 });
+function renderMyBookings(){
+ const list=el("my-booking-list");list.replaceChildren();el("my-bookings").hidden=!session||!isCoach();
+ el("next-open").disabled=!liveReady();
+ if(!session||!isCoach())return;
+ if(!liveReady()){list.append(node("p","muted","Your reservations will appear when live data is verified."));return}
+ const entries=[...bookings.values()].filter(r=>r.kind==="reservation"&&r.uid===session.uid&&!isPast(parseKey(r.date),r.hour)).sort((a,b)=>a.date.localeCompare(b.date)||a.hour-b.hour);
+ if(!entries.length){list.append(node("p","muted","No upcoming reservations. Choose an open time to book."));return}
+ for(const r of entries){const row=node("div","my-booking-row"),info=node("div","coach-info"),actions=node("div","account-actions"),view=node("button","btn secondary","View"),cancel=node("button","btn secondary","Cancel");info.append(node("strong","",r.team),node("small","",format(parseKey(r.date),{weekday:"short",month:"short",day:"numeric"})+" · "+timeLabel(r.hour)));view.type=cancel.type="button";view.onclick=()=>selectDate(parseKey(r.date));cancel.disabled=!canWrite();cancel.onclick=()=>cancelBooking(parseKey(r.date),r.hour,r);actions.append(view,cancel);row.append(info,actions);list.append(row)}
+}
+const sameRecord=(a,b)=>a&&b&&a.uid===b.uid&&a.kind===b.kind&&a.createdAt?.isEqual?.(b.createdAt)===true;
+async function removeSlot(d,h,record){
+ const uid=session.uid;busy=true;render();
+ try{
+   await api.runTransaction(db,async tx=>{const ref=api.doc(db,"slots",keySlot(d,h)),snap=await tx.get(ref);if(!sameRecord(snap.data(),record)||session?.uid!==uid)throw Error("Reservation changed. Refresh and try again.");tx.delete(ref)});
+   bookingNotice="Reservation or block removed.";
+ }catch(err){bookingNotice="Could not remove this entry. Refresh and try again."}
+ finally{busy=false;render()}
+}
 async function cancelBooking(d,h,record){
  if(!canWrite()||(!isAdmin()&&record.uid!==session.uid))return;
- if(!confirm("Cancel this reservation and reopen the hour?"))return;
- try{await api.deleteDoc(api.doc(db,"slots",keySlot(d,h)))}catch(err){alert("Could not cancel. Please try again.")}
+ if(!confirm("Cancel "+record.team+" on "+format(d,{month:"short",day:"numeric"})+" at "+timeLabel(h)+"?"))return;
+ await removeSlot(d,h,record);
 }
-async function adminAction(d,h,slot){
- if(!canWrite()||!isAdmin())return;
+function adminAction(d,h,slot){
+ if(!canWrite()||!isAdmin()||slot.fixed)return;
  if(slot.weekly){
    const id=d.getDay()+"_"+pad(h);
-   if(confirm("Remove this weekly practice hold for "+timeLabel(h)+" on "+names[d.getDay()]+"s?")){
-     try{await api.deleteDoc(api.doc(db,"holds",id))}catch(err){alert("Could not remove recurring hold.")}
-   }
-   return;
+   if(!confirm("Remove this recurring hold?"))return;
+   busy=true;render();api.deleteDoc(api.doc(db,"holds",id)).then(()=>{bookingNotice="Recurring hold removed."}).catch(()=>{bookingNotice="Could not remove recurring hold."}).finally(()=>{busy=false;render()});return;
  }
- const id=keySlot(d,h);
- if(slot.record){
-  if(confirm("Remove this reservation or blocked hour?"))try{await api.deleteDoc(api.doc(db,"slots",id))}catch(err){alert("Could not remove this entry.")}
-  return;
- }
- const choice=prompt("Type WEEKLY to reserve this hour every "+names[d.getDay()]+", or BLOCK for this date only. Cancel to leave it open.");
- if(!choice)return;
- try{
-  if(choice.toUpperCase()==="WEEKLY"){
-    const team=prompt("Team / reason for recurring practice:");if(!team?.trim())return;
-    await api.setDoc(api.doc(db,"holds",d.getDay()+"_"+pad(h)),{active:true,team:team.trim().slice(0,70),coach:"Assigned weekly practice"});
-  }else if(choice.toUpperCase()==="BLOCK"){
-    const reason=prompt("Reason for blocking this hour:");if(!reason?.trim())return;
-    await api.runTransaction(db,async tx=>{const ref=api.doc(db,"slots",id),snap=await tx.get(ref);if(snap.exists())throw new Error("Already reserved");tx.set(ref,{date:dateKey(d),hour:h,kind:"block",reason:reason.trim().slice(0,100),uid:session.uid,createdAt:api.serverTimestamp()})});
-  }
- }catch(err){alert("Unable to save. "+err.message)}
+ if(slot.record){if(confirm("Remove this reservation or blocked hour?"))removeSlot(d,h,slot.record);return}
+ if(slot.type!=="open")return;
+ adminSlot={d,h};el("block-form").reset();el("block-error").textContent="";el("block-details").textContent=format(d,{weekday:"long",month:"long",day:"numeric"})+" · "+timeLabel(h);el("block-dialog").showModal();
 }
+el("block-form").addEventListener("submit",async e=>{
+ e.preventDefault();if(e.submitter?.value==="cancel"){el("block-dialog").close();return}
+ if(!adminSlot||!canWrite()||!isAdmin())return;
+ const {d,h}=adminSlot,uid=session.uid,reason=el("block-reason").value.trim(),weekly=el("block-repeat").value==="weekly";
+ if(!reason||slotInfo(d,h).type!=="open"){el("block-error").textContent="Choose a reason and an available time.";return}
+ busy=true;el("block-submit").disabled=true;render();
+ try{
+  await api.runTransaction(db,async tx=>{
+   const holdRef=api.doc(db,"holds",d.getDay()+"_"+pad(h));
+   const hold=await tx.get(holdRef);if(hold.data()?.active===true)throw Error("A weekly hold already exists.");
+   if(weekly){
+     const dates=[];for(let x=parseKey(BOOKING_START);dateKey(x)<=SEASON_END;x=dateAdd(x,1))if(x.getDay()===d.getDay()&&daySlots(x).some(y=>y.h===h&&["open","reserved","blocked"].includes(y.slot.type)&&!y.slot.fixed)&&!isPast(x,h))dates.push(x);
+     for(const x of dates){const snap=await tx.get(api.doc(db,"slots",keySlot(x,h)));if(snap.exists())throw Error("A reservation or block already exists on "+dateKey(x)+". Remove it first or block a single date.")}
+     if(session?.uid!==uid||!isAdmin())throw Error("Administrator access changed.");
+     tx.set(holdRef,{active:true,team:reason.slice(0,70),coach:"Assigned weekly practice"});
+   }else{
+     const ref=api.doc(db,"slots",keySlot(d,h)),snap=await tx.get(ref);if(snap.exists())throw Error("Already reserved.");
+     if(session?.uid!==uid||!isAdmin())throw Error("Administrator access changed.");
+     tx.set(ref,{date:dateKey(d),hour:h,kind:"block",reason,uid,createdAt:api.serverTimestamp()});
+   }
+  });
+  el("block-dialog").close();bookingNotice=weekly?"Recurring hold saved.":"Time blocked successfully.";
+ }catch(err){el("block-error").textContent=err.message||"Unable to save block."}
+ finally{busy=false;el("block-submit").disabled=false;render()}
+});
 function stopAdminList(){if(adminUnsub)adminUnsub();adminUnsub=null;adminList=new Map();adminListFresh=false;adminError="";adminNotice="";adminBusy.clear()}
 function syncAdminList(){
  if(!adminVerified()){stopAdminList();return}
@@ -189,7 +232,7 @@ function syncData(){
  if(dataListeners.length)return;
  const uid=session.uid,generation=dataGeneration;
  for(const name of ["slots","holds","rules"]){
-  const ref=name==="rules"?api.doc(db,"schedulerStatus","launch-v2"):api.collection(db,name);
+  const ref=name==="rules"?api.doc(db,"schedulerStatus","launch-v3"):api.collection(db,name);
   dataListeners.push(api.onSnapshot(ref,{includeMetadataChanges:true},snap=>{
     if(session?.uid!==uid||generation!==dataGeneration)return;
     live[name]=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites;
@@ -210,7 +253,7 @@ async function boot(){
  const app=firebaseApp.initializeApp(firebaseConfig);auth=api.getAuth(app);db=api.getFirestore(app);connected=true;render();
  api.onAuthStateChanged(auth,user=>{
   if(unsubscribe)unsubscribe.forEach(fn=>fn());
-  resetData();stopAdminList();session=user;authKnown=true;el("coach-account-message").textContent="";el("coach-request-form").reset();unsubscribe=[];coaches=new Map();admins=new Map();roleReady={coach:false,admin:false};serviceError="";
+  resetData();stopAdminList();session=user;authKnown=true;bookingNotice="";el("coach-account-message").textContent="";el("coach-request-form").reset();unsubscribe=[];coaches=new Map();admins=new Map();roleReady={coach:false,admin:false};serviceError="";
   if(user){
    for(const [collection,role] of [["coaches","coach"],["admins","admin"]]){
     unsubscribe.push(api.onSnapshot(api.doc(db,collection,user.uid),{includeMetadataChanges:true},snap=>{

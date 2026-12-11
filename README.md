@@ -14,7 +14,7 @@
 
 ## Confirmed availability
 
-The scheduler retains the existing conservative shared-slot policy: Monday 5–6 PM and Wednesday 6–7 PM and 7–8 PM. Other times are unavailable unless the coordinator verifies and updates both the client and security rules. Saturdays from January 9 are reserved for games. One reservation covers the shared gym hour, not a separately reservable Gym 1 or Gym 2. Published practices have their assigned gym locations. All times are Eastern.
+The scheduler retains the existing conservative shared-slot policy: Monday 5–6 PM, Wednesday 6–7 PM and 7–8 PM, and Saturday 9 AM–9 PM on December 12, 19, 26 and January 2. Other times are unavailable unless the coordinator verifies and updates both the client and security rules. Saturdays from January 9 are reserved for games. One reservation covers the shared gym hour, not a separately reservable Gym 1 or Gym 2. Published practices have their assigned gym locations. All times are Eastern.
 
 Coach-only booking records and recurring holds are protected by Firestore rules. The website does not display unverified hours as open, and requests are checked against the season's confirmed dates, past times, existing reservations and active weekly holds. Actual occupancy is not independently detected.
 
@@ -27,3 +27,5 @@ Do not add real child names, family contact information or private team content 
 Share https://4hfund.github.io/Upward/?register=1 with coaches. They create an Email/Password account, verify their email, sign in and submit their name and team. Firestore allows only an inactive, unreviewed request for their own verified UID; they cannot approve themselves. Existing coach documents still work. The administrator signs in and opens Manage coaches to approve, decline, disable or re-enable requests. No Firebase UID copying is required for new coaches after the initial admin bootstrap. Disabling a coach does not delete their account, cancel existing reservations, or change private Gators membership. Publish the complete latest Firestore rules before testing self-registration. Check that the Firebase Authentication email template and authorized domain are configured for verification and reset emails.
 
 Test with a separate coach account: register, verify, submit request, check no reservation access before approval, approve from the admin account, sign in as coach, test booking, then disable and verify access is removed. Test that signed-out users and non-admins cannot list coaches or change their roles.
+
+The calendar shows verified daily open-hour counts, supports date jumps and open-time filtering, and provides a personal upcoming reservations list. The v3 scheduler status rule gates Saturday bookings until the newest full rules are published. Administrators can block a single slot or create a recurring hold with a reason.

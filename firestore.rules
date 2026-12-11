@@ -7,8 +7,9 @@ service cloud.firestore {
     // Only coordinator-confirmed shared hours may be reserved in this season.
     function monday(date) { return date in ['2026-12-14', '2026-12-21', '2026-12-28', '2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25', '2027-02-01', '2027-02-08', '2027-02-15', '2027-02-22', '2027-03-01']; }
     function wednesday(date) { return date in ['2026-12-16', '2026-12-23', '2026-12-30', '2027-01-06', '2027-01-13', '2027-01-20', '2027-01-27', '2027-02-03', '2027-02-10', '2027-02-17', '2027-02-24', '2027-03-03']; }
+    function saturday(date) { return date in ['2026-12-12','2026-12-19','2026-12-26','2027-01-02']; }
     function availableHour(date, hour) {
-      return (monday(date) && hour == 17) || (wednesday(date) && hour in [18,19]);
+      return (monday(date) && hour == 17) || (wednesday(date) && hour in [18,19]) || (saturday(date) && hour >= 9 && hour < 21);
     }
     function futureHour(date, hour) {
       let parts = date.split('-');
@@ -16,13 +17,13 @@ service cloud.firestore {
       return request.time < timestamp.date(int(parts[0]), int(parts[1]), int(parts[2])) + duration.value(hour + 5, 'h');
     }
     function noWeeklyHold(date, hour) {
-      let holdId = (monday(date) ? '1' : '3') + '_' + string(hour);
+      let holdId = (monday(date) ? '1' : wednesday(date) ? '3' : '6') + '_' + (hour < 10 ? '0' : '') + string(hour);
       let hold = /databases/$(database)/documents/holds/$(holdId);
       return !exists(hold) || get(hold).data.active == false;
     }
     // A successful server read tells the scheduler these launch rules are published.
     match /schedulerStatus/{statusId} {
-      allow get: if statusId == 'launch-v2' && coach();
+      allow get: if statusId in ['launch-v2','launch-v3'] && coach();
       allow list, write: if false;
     }
     function validSlot() {
@@ -53,7 +54,7 @@ service cloud.firestore {
     match /holds/{holdId} {
       allow read: if coach();
       allow delete: if admin();
-      allow create, update: if admin() && holdId in ['1_17','3_18','3_19']
+      allow create, update: if admin() && holdId in ['1_17','3_18','3_19','6_09','6_10','6_11','6_12','6_13','6_14','6_15','6_16','6_17','6_18','6_19','6_20']
         && request.resource.data.keys().hasOnly(['active','team','coach'])
         && request.resource.data.active is bool
         && request.resource.data.team is string && request.resource.data.team.size() <= 70
