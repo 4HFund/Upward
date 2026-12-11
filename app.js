@@ -25,6 +25,8 @@ let currentView="parent", adminList=new Map(), adminUnsub=null, adminListFresh=f
 const adminVerified=()=>navigator.onLine&&connected&&authKnown&&roleReady.admin&&isAdmin();
 const coachStatus=r=>r.active===true?"approved":r.reviewed===false?"pending":"disabled";
 let connected=false, authKnown=false, roleReady={coach:false,admin:false}, live={slots:false,holds:false,rules:false}, dataListeners=[], serviceError="", busy=false;
+let dataErrors={}, dataGeneration=0;
+const checkNames={slots:"reservations",holds:"weekly holds",rules:"published security rules"};
 const liveReady=()=>navigator.onLine&&connected&&isCoach()&&roleReady.coach&&roleReady.admin&&live.slots&&live.holds&&live.rules;
 const canWrite=()=>liveReady()&&!busy&&navigator.onLine;
 const el=id=>document.getElementById(id);
@@ -47,7 +49,7 @@ function slotInfo(d,h){
  if(assigned.length)return {type:"blocked",title:"Scheduled practice",detail:assigned.map(p=>p[4]+" ("+p[2]+", "+p[3]+")").join(" · "),fixed:true,practice:true};
  const confirmedOpen=(weekday===1&&h===17)||(weekday===3&&(h===18||h===19));
  if(!confirmedOpen)return {type:"blocked",title:weekday===0||weekday===6||(weekday===3&&h===20)?"Unavailable":"Occupied",detail:weekday===0||weekday===6||(weekday===3&&h===20)?"Pending schedule confirmation":"Scheduled practice",fixed:true};
- if(!liveReady())return {type:"unverified",title:"Not verified",detail:"Sign in and connect to check live availability",fixed:true};
+ if(!liveReady())return {type:"unverified",title:"Not verified",detail:session?"Waiting for live reservation data":"Sign in to check live availability",fixed:true};
  const specific=bookings.get(id);
  if(specific)return {type:specific.kind==="block"?"blocked":"reserved",title:specific.kind==="block"?"Unavailable":specific.team||"Reserved",detail:specific.kind==="block"?(specific.reason||"Blocked by coordinator"):(specific.coach||"Coach"),id,record:specific};
  const weekly=holds.get(weekday+"_"+pad(h));
@@ -92,8 +94,10 @@ function render(){
  el("whoami").textContent=session?.email||"";
  el("login-button").hidden=!!session||!connected;
  el("logout-button").hidden=!session;
- const message=!ready?"Booking service is not configured.":!connected?(serviceError||"Connecting to the booking service…"):!authKnown?"Checking sign-in…":!session?"Coaches: sign in to view live availability and reserve.":!roleReady.coach||!roleReady.admin?(serviceError||"Checking coach permissions…"):!isCoach()?"Your account is awaiting coordinator approval.":!liveReady()||!navigator.onLine?(serviceError||"Live availability is not verified. Reservations are disabled."):"";
+ const pendingChecks=Object.keys(live).filter(name=>!live[name]).map(name=>checkNames[name]+(dataErrors[name]?" ("+dataErrors[name]+")":""));
+ const message=!ready?"Booking service is not configured.":!connected?(serviceError||"Connecting to the booking service…"):!authKnown?"Checking sign-in…":!session?"Coaches: sign in to view live availability and reserve.":!roleReady.coach||!roleReady.admin?(serviceError||"Checking coach permissions…"):!isCoach()?"Your account is awaiting coordinator approval.":!navigator.onLine?"You are offline. Reconnect to check live availability.":!liveReady()?"Waiting for Firebase: "+pendingChecks.join(", ")+". Reservations remain disabled until verified.":"";
  el("setup-notice").hidden=!message;el("setup-notice").textContent=message;
+ if(message&&isCoach()&&roleReady.coach&&roleReady.admin){const retry=document.createElement("button");retry.type="button";retry.className="btn secondary";retry.style.cssText="display:block;margin-top:12px";retry.textContent="Retry live connection";retry.onclick=()=>{resetData();syncData();render()};el("setup-notice").append(retry)}
  setStatus(message?"Booking unavailable until verified":"Live schedule · Coach access");
  renderAccount();renderAdmin();
 }
@@ -179,20 +183,21 @@ function syncAdminList(){
    renderAdmin();
  },()=>{if(session?.uid!==uid)return;adminListFresh=false;adminError="Coach list could not be loaded. Check the published Firebase rules and refresh.";renderAdmin()});
 }
-function resetData(){dataListeners.forEach(fn=>fn());dataListeners=[];bookings=new Map();holds=new Map();live={slots:false,holds:false,rules:false}}
+function resetData(){dataGeneration++;dataListeners.forEach(fn=>fn());dataListeners=[];bookings=new Map();holds=new Map();live={slots:false,holds:false,rules:false};dataErrors={}}
 function syncData(){
  if(!isCoach()||!roleReady.coach||!roleReady.admin){resetData();return}
  if(dataListeners.length)return;
- const uid=session.uid;
+ const uid=session.uid,generation=dataGeneration;
  for(const name of ["slots","holds","rules"]){
   const ref=name==="rules"?api.doc(db,"schedulerStatus","launch-v2"):api.collection(db,name);
   dataListeners.push(api.onSnapshot(ref,{includeMetadataChanges:true},snap=>{
-    if(session?.uid!==uid)return;
+    if(session?.uid!==uid||generation!==dataGeneration)return;
     live[name]=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites;
+    if(live[name])delete dataErrors[name];
     if(name!=="rules"){const map=new Map();snap.forEach(doc=>map.set(doc.id,doc.data()));if(name==="slots")bookings=map;else holds=map}
     if(liveReady())serviceError="";
     render();
-  },err=>{if(session?.uid!==uid)return;live[name]=false;serviceError="Live availability could not be verified. Ask the coordinator to publish the latest Firebase rules, then refresh.";render()}));
+  },err=>{if(session?.uid!==uid||generation!==dataGeneration)return;live[name]=false;dataErrors[name]=err.code==="permission-denied"?"permission denied — check Firebase rules":err.code||"connection error";render()}));
  }
 }
 async function boot(){
@@ -220,7 +225,7 @@ async function boot(){
  },()=>{serviceError="Could not verify sign-in. Refresh to retry.";connected=false;resetData();stopAdminList();render()});
  }catch(err){connected=false;serviceError="Could not connect to the reservation service. Bookings are unavailable.";render();console.error(err)}
 }
-window.addEventListener("offline",()=>{stopAdminList();render()});window.addEventListener("online",()=>{syncAdminList();render()});
+window.addEventListener("offline",()=>{stopAdminList();render()});window.addEventListener("online",()=>{resetData();syncData();syncAdminList();render()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){today=easternToday();render();if(chosenTeam)openTeam(chosenTeam)}});
 
 /* Parent directory: published practices are independent of Firebase. */
