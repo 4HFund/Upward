@@ -4,16 +4,16 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101819">
 <title>Upward | Foundery Team Schedules</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="./styles.css?v=11">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="./styles.css?v=12">
 </head>
 <body>
 <header class="hero">
  <div class="shell">
-  <nav class="topnav"><span>THE FOUNDERY CHURCH</span><div class="auth-controls"><span id="whoami"></span><button id="login-button" class="btn secondary">Coach sign in</button><button id="logout-button" class="btn secondary" hidden>Sign out</button></div></nav><div class="hero-content"><h1>up<span class="gold">ward</span><span class="dot">.</span></h1><p class="hero-subtitle">Basketball &amp; cheerleading</p><div class="hero-actions"><span id="system-status" class="chip" role="status" hidden>Checking service...</span><span class="season">2026–27</span></div></div>
+  <nav class="topnav"><span>THE FOUNDERY CHURCH</span><div class="auth-controls"><span id="whoami"></span><button id="login-button" class="btn secondary" hidden>Coach sign in</button><button id="logout-button" class="btn secondary" hidden>Sign out</button></div></nav><div class="hero-content"><h1>up<span class="gold">ward</span><span class="dot">.</span></h1><p class="hero-subtitle">Basketball &amp; cheerleading</p><div class="hero-actions"><span id="system-status" class="chip" role="status" hidden>Checking service...</span><span class="season">2026–27</span></div></div>
  </div>
 </header>
 <main class="shell">
-<nav class="view-switch" aria-label="Website sections"><button type="button" id="parent-tab" aria-pressed="true">Team schedules</button><button type="button" id="coach-tab" aria-pressed="false">Coach reservations</button></nav>
+<nav class="view-switch" aria-label="Website sections"><button type="button" id="parent-tab" aria-pressed="true">Team schedules</button><button type="button" id="coach-tab" aria-pressed="false">Coach reservations</button><button type="button" id="admin-tab" aria-pressed="false" hidden>Manage coaches</button></nav>
 <section id="parent-view" class="parent-view" aria-labelledby="parent-heading">
  <div class="parent-intro"><span class="kicker">2026–2027 SEASON</span><h2 id="parent-heading">Find your team.</h2><p>Find practice dates, times and locations for basketball and cheerleading. All times are Eastern.</p></div>
  <label class="search-label" for="team-search">Search teams</label><div class="team-search-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input id="team-search" type="search" placeholder="Search Gators, Victory, Sooners…" autocomplete="off"></div>
@@ -25,6 +25,13 @@
 </section>
 <div id="coach-view" hidden>
  <section class="notice" id="setup-notice" role="status" hidden><strong>Preview only.</strong> Shared reservations have not been connected yet. No bookings can be saved. Team practice schedules remain available.</section>
+ <section id="coach-account-panel" class="panel account-panel" hidden>
+  <span class="kicker">COACH ACCESS</span><h2 id="coach-account-title">Request access</h2>
+  <p id="coach-account-description" class="muted"></p>
+  <div class="account-actions" id="verification-actions" hidden><button type="button" class="btn primary" id="verify-refresh">I verified my email</button><button type="button" class="btn secondary" id="verify-resend">Resend verification</button></div>
+  <form id="coach-request-form" hidden><div class="account-fields"><label>Your name<input name="name" required maxlength="80" autocomplete="name"></label><label>Team / assignment<input name="team" required maxlength="100" placeholder="e.g. Gators – Head coach"></label></div><button class="btn primary" id="request-submit">Request coach access</button></form>
+  <p id="coach-account-message" class="account-message" role="status"></p>
+ </section>
  <section class="panel">
   <div class="section-head"><div><h2>Court schedule</h2></div></div>
   
@@ -35,9 +42,18 @@
  </section>
  <section class="lower" aria-label="Coach information"><div class="info"><div class="info-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></svg></div><div><h3>Reserve a practice</h3><p>Approved coaches can sign in to view live availability, select an open hour and confirm. Release your reservation if plans change.</p></div></div><div class="info"><div class="info-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg></div><div><h3>Gym reminders</h3><p>Respect reserved times. The final coach must lock the gym doors. Availability reflects the schedule, not physical occupancy.</p></div></div></section>
 </div>
+<section id="admin-view" class="panel coach-admin" aria-labelledby="admin-title" hidden>
+ <div class="section-head"><div><span class="kicker">COORDINATOR TOOLS</span><h2 id="admin-title">Manage coaches</h2></div><button type="button" id="share-registration" class="btn secondary">Share registration link</button></div>
+ <p class="muted">Review access requests, approve verified coaches, or disable reservations. Team family permissions are managed separately.</p>
+ <div class="coach-metrics"><div><span>Pending</span><strong id="count-pending">—</strong></div><div><span>Approved</span><strong id="count-approved">—</strong></div><div><span>Disabled</span><strong id="count-disabled">—</strong></div></div>
+ <label class="search-label" for="coach-search">Find a coach</label><input class="coach-search" id="coach-search" type="search" placeholder="Search name, email or team" autocomplete="off">
+ <div class="coach-filter" role="group" aria-label="Coach status"><button type="button" data-coach-filter="all" aria-pressed="true">All</button><button type="button" data-coach-filter="pending" aria-pressed="false">Pending</button><button type="button" data-coach-filter="approved" aria-pressed="false">Approved</button><button type="button" data-coach-filter="disabled" aria-pressed="false">Disabled</button></div>
+ <p id="admin-message" class="account-message" role="status"></p><div id="coach-list" class="coach-list"></div>
+</section>
 </main>
-<dialog id="auth-dialog"><form id="auth-form" method="dialog"><h2>Coach sign in</h2><p class="muted">Use the email and password issued by your Upward coordinator.</p><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><p id="auth-error" class="error" role="alert"></p><div class="dialog-actions"><button value="cancel" class="btn secondary" formnovalidate>Cancel</button><button id="auth-submit" value="login" class="btn primary">Sign in</button></div></form></dialog>
+<dialog id="auth-dialog"><form id="auth-form" method="dialog"><h2>Coach sign in</h2><p class="muted">Sign in with your coach account, or create an account to request access.</p><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><p id="auth-error" class="error" role="alert"></p><div class="dialog-actions"><button value="cancel" class="btn secondary" formnovalidate>Cancel</button><button id="auth-submit" value="login" class="btn primary">Sign in</button></div><div class="auth-extra"><button type="button" id="open-register" class="btn secondary">Create coach account</button><button type="button" id="forgot-password" class="btn secondary">Reset password</button></div></form></dialog>
+<dialog id="register-dialog"><form id="register-form" method="dialog"><h2>Coach registration</h2><p class="muted">Create an account, verify your email and request access. The coordinator must approve you before you can book a gym.</p><label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label><label>Password<input name="password" type="password" required minlength="8" autocomplete="new-password"></label><p id="register-message" class="error" role="alert"></p><div class="dialog-actions"><button value="cancel" class="btn secondary" formnovalidate>Cancel</button><button value="register" class="btn primary" id="register-submit">Create account</button></div></form></dialog>
 <dialog id="reserve-dialog"><form id="reserve-form" method="dialog"><h2 id="reserve-title">Reserve gym</h2><p class="muted" id="reserve-details"></p><label>Team / grade<input id="team-input" required maxlength="70" placeholder="e.g. 3rd–4th Grade"></label><label>Coach name<input id="coach-input" required maxlength="70" placeholder="Name"></label><p id="reserve-error" class="error" role="alert"></p><div class="dialog-actions"><button value="cancel" class="btn secondary" formnovalidate>Cancel</button><button value="reserve" class="btn primary">Confirm reservation</button></div></form></dialog>
 <footer class="shell"><strong>The Foundery Church</strong><span>Upward Basketball &amp; Cheerleading</span></footer>
-<script type="module" src="./app.js?v=11"></script>
+<script type="module" src="./app.js?v=12"></script>
 </body></html>

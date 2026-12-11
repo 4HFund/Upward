@@ -60,8 +60,20 @@ service cloud.firestore {
         && request.resource.data.coach is string && request.resource.data.coach.size() <= 70;
     }
     match /coaches/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || admin());
-      allow write: if admin();
+      // Self-registration creates an inactive request, never an approved coach.
+      allow get: if signedIn() && (request.auth.uid == uid || admin());
+      allow list: if admin();
+      allow create: if admin() || (signedIn() && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasAll(['active','reviewed','name','email','team','requestedAt'])
+        && request.resource.data.keys().hasOnly(['active','reviewed','name','email','team','requestedAt'])
+        && request.resource.data.active == false
+        && request.resource.data.reviewed == false
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.team is string && request.resource.data.team.size() > 0 && request.resource.data.team.size() <= 100
+        && request.resource.data.requestedAt == request.time);
+      allow update, delete: if admin();
     }
     match /admins/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;

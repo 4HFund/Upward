@@ -21,6 +21,9 @@ let selected=today<parseKey(SEASON_START)?parseKey(SEASON_START):today;
 let session=null, auth=null, db=null, api=null, unsubscribe=null;
 let bookings=new Map(),holds=new Map(), coaches=new Map(), admins=new Map();
 let activeSlot=null;
+let currentView="parent", adminList=new Map(), adminUnsub=null, adminListFresh=false, adminFilter="all", adminError="", accountBusy=false, adminBusy=new Set();
+const adminVerified=()=>navigator.onLine&&connected&&authKnown&&roleReady.admin&&isAdmin();
+const coachStatus=r=>r.active===true?"approved":r.reviewed===false?"pending":"disabled";
 let connected=false, authKnown=false, roleReady={coach:false,admin:false}, live={slots:false,holds:false,rules:false}, dataListeners=[], serviceError="", busy=false;
 const liveReady=()=>navigator.onLine&&connected&&isCoach()&&roleReady.coach&&roleReady.admin&&live.slots&&live.holds&&live.rules;
 const canWrite=()=>liveReady()&&!busy&&navigator.onLine;
@@ -92,17 +95,18 @@ function render(){
  const message=!ready?"Booking service is not configured.":!connected?(serviceError||"Connecting to the booking service…"):!authKnown?"Checking sign-in…":!session?"Coaches: sign in to view live availability and reserve.":!roleReady.coach||!roleReady.admin?(serviceError||"Checking coach permissions…"):!isCoach()?"Your account is awaiting coordinator approval.":!liveReady()||!navigator.onLine?(serviceError||"Live availability is not verified. Reservations are disabled."):"";
  el("setup-notice").hidden=!message;el("setup-notice").textContent=message;
  setStatus(message?"Booking unavailable until verified":"Live schedule · Coach access");
+ renderAccount();renderAdmin();
 }
 el("previous-week").onclick=()=>{selected=dateAdd(selected,-7);render()};
 el("next-week").onclick=()=>{selected=dateAdd(selected,7);render()};
-el("login-button").onclick=()=>el("auth-dialog").showModal();
+el("login-button").onclick=()=>{el("auth-error").textContent="";el("auth-dialog").showModal()};
 el("logout-button").onclick=async()=>{if(auth)await api.signOut(auth)};
 el("auth-form").addEventListener("submit",async e=>{
  e.preventDefault();
  if(e.submitter?.value==="cancel"){el("auth-dialog").close();return}
  if(!connected)return;
  el("auth-error").textContent="";
- try{await api.signInWithEmailAndPassword(auth,e.target.elements.email.value,e.target.elements.password.value);el("auth-dialog").close();e.target.reset()}
+ try{await api.signInWithEmailAndPassword(auth,e.target.elements.email.value,e.target.elements.password.value);el("auth-dialog").close();e.target.reset();setView("coach")}
  catch(err){el("auth-error").textContent="Unable to sign in. Check your login details."}
 });
 function showReservation(d,h){
@@ -162,6 +166,19 @@ async function adminAction(d,h,slot){
   }
  }catch(err){alert("Unable to save. "+err.message)}
 }
+function stopAdminList(){if(adminUnsub)adminUnsub();adminUnsub=null;adminList=new Map();adminListFresh=false;adminError="";adminBusy.clear()}
+function syncAdminList(){
+ if(!adminVerified()){stopAdminList();return}
+ if(adminUnsub)return;
+ const uid=session.uid;
+ adminUnsub=api.onSnapshot(api.collection(db,"coaches"),{includeMetadataChanges:true},snap=>{
+   if(session?.uid!==uid||!isAdmin())return;
+   adminList=new Map(snap.docs.map(doc=>[doc.id,doc.data()]));
+   adminListFresh=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites;
+   if(adminListFresh)adminError="";
+   renderAdmin();
+ },()=>{if(session?.uid!==uid)return;adminListFresh=false;adminError="Coach list could not be loaded. Check the published Firebase rules and refresh.";renderAdmin()});
+}
 function resetData(){dataListeners.forEach(fn=>fn());dataListeners=[];bookings=new Map();holds=new Map();live={slots:false,holds:false,rules:false}}
 function syncData(){
  if(!isCoach()||!roleReady.coach||!roleReady.admin){resetData();return}
@@ -188,22 +205,22 @@ async function boot(){
  const app=firebaseApp.initializeApp(firebaseConfig);auth=api.getAuth(app);db=api.getFirestore(app);connected=true;render();
  api.onAuthStateChanged(auth,user=>{
   if(unsubscribe)unsubscribe.forEach(fn=>fn());
-  resetData();session=user;authKnown=true;unsubscribe=[];coaches=new Map();admins=new Map();roleReady={coach:false,admin:false};serviceError="";
+  resetData();stopAdminList();session=user;authKnown=true;el("coach-account-message").textContent="";el("coach-request-form").reset();unsubscribe=[];coaches=new Map();admins=new Map();roleReady={coach:false,admin:false};serviceError="";
   if(user){
    for(const [collection,role] of [["coaches","coach"],["admins","admin"]]){
     unsubscribe.push(api.onSnapshot(api.doc(db,collection,user.uid),{includeMetadataChanges:true},snap=>{
       if(session?.uid!==user.uid)return;
       const map=new Map(snap.exists()?[[user.uid,snap.data()]]:[]);
       if(role==="coach")coaches=map;else admins=map;
-      roleReady[role]=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites;syncData();render();
-    },err=>{if(session?.uid!==user.uid)return;roleReady[role]=false;serviceError="Unable to verify coach permissions. Refresh or contact the coordinator.";syncData();render()}));
+      roleReady[role]=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites;syncData();syncAdminList();render();
+    },err=>{if(session?.uid!==user.uid)return;roleReady[role]=false;serviceError="Unable to verify coach permissions. Refresh or contact the coordinator.";syncData();syncAdminList();render()}));
    }
   }
   render();
- },()=>{serviceError="Could not verify sign-in. Refresh to retry.";connected=false;resetData();render()});
+ },()=>{serviceError="Could not verify sign-in. Refresh to retry.";connected=false;resetData();stopAdminList();render()});
  }catch(err){connected=false;serviceError="Could not connect to the reservation service. Bookings are unavailable.";render();console.error(err)}
 }
-window.addEventListener("offline",render);window.addEventListener("online",render);
+window.addEventListener("offline",()=>{stopAdminList();render()});window.addEventListener("online",()=>{syncAdminList();render()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){today=easternToday();render();if(chosenTeam)openTeam(chosenTeam)}});
 
 /* Parent directory: published practices are independent of Firebase. */
@@ -215,10 +232,11 @@ const teamDates=p=>Array.from({length:12},(_,i)=>dateAdd(parseKey("2026-12-13"),
 const timeRange=p=>exactTime(p[1])+" – "+exactTime(p[1]+1);
 const node=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n};
 function setView(view){
- const coach=view==="coach";
- el("parent-view").hidden=coach;el("coach-view").hidden=!coach;el("system-status").hidden=!coach;
- el("parent-tab").setAttribute("aria-pressed",String(!coach));el("coach-tab").setAttribute("aria-pressed",String(coach));
- if(coach)render();
+ if(view==="admin"&&!adminVerified())view="coach";
+ currentView=view;
+ el("parent-view").hidden=view!=="parent";el("coach-view").hidden=view!=="coach";el("admin-view").hidden=view!=="admin";el("system-status").hidden=view==="parent";
+ for(const v of ["parent","coach","admin"])el(v+"-tab").setAttribute("aria-pressed",String(v===view));
+ if(view==="coach")render();else if(view==="admin")renderAdmin();
 }
 function updateParentURL(team){
  const url=new URL(location.href);if(team)url.searchParams.set("team",team[4]);else url.searchParams.delete("team");
@@ -254,6 +272,141 @@ function openTeam(p){
  const list=node("div","practice-date-list");
  dates.forEach((d,i)=>{const item=node("div","practice-date-row"+(next&&dateKey(d)===dateKey(next)?" next-date":""));const date=node("div","date-tile");date.append(node("span","",d.toLocaleDateString("en-US",{month:"short"})),node("b","",String(d.getDate())));const info=node("div","practice-date-info");info.append(node("strong","",parentDate(d)),node("small","",timeRange(p)+" · "+p[2]));const week=node("span","practice-week",["2026-12-24","2026-12-25","2026-12-31","2027-01-01"].includes(dateKey(d))?"Confirm holiday":"Week "+(i+1));item.append(date,info,week);list.append(item)});section.append(list);
 }
+
+/* Self-service accounts; Firebase rules are the authoritative access control. */
+function renderAccount(){
+ const visible=!!session&&!isCoach()&&roleReady.coach&&roleReady.admin;
+ el("coach-account-panel").hidden=!visible;
+ el("verification-actions").hidden=true;el("coach-request-form").hidden=true;
+ if(!visible)return;
+ const record=coaches.get(session.uid);
+ let title,desc;
+ if(record){
+   const pending=coachStatus(record)==="pending";
+   title=pending?"Approval pending":"Coach access disabled";
+   desc=pending?"Your request has been submitted. The coordinator will review it before you can reserve gym time.":"Your booking access is disabled. Contact the Upward coordinator to request reinstatement.";
+ }else if(!session.emailVerified){
+   title="Verify your email";desc="Open the verification link in your email, then return here and select I verified my email.";
+   el("verification-actions").hidden=false;
+ }else{
+   title="Request coach access";desc="Tell the coordinator your name and team. Your access stays disabled until approved.";
+   el("coach-request-form").hidden=false;
+ }
+ el("coach-account-title").textContent=title;el("coach-account-description").textContent=desc;
+ for(const id of ["verify-refresh","verify-resend","request-submit"])el(id).disabled=accountBusy||!navigator.onLine;
+}
+function accountMessage(msg){el("coach-account-message").textContent=msg}
+function openRegistration(){if(!connected||session)return;el("auth-dialog").close();el("register-message").textContent="";el("register-dialog").showModal()}
+el("open-register").onclick=openRegistration;
+el("forgot-password").onclick=async()=>{
+ const email=el("auth-form").elements.email.value.trim();
+ if(!email||!el("auth-form").elements.email.checkValidity()){el("auth-error").textContent="Enter your email first.";return}
+ const button=el("forgot-password");button.disabled=true;
+ try{await api.sendPasswordResetEmail(auth,email);el("auth-error").textContent="If an account exists, a password reset email will be sent."}
+ catch(err){el("auth-error").textContent=err.code==="auth/user-not-found"?"If an account exists, a password reset email will be sent.":"Unable to send a reset email right now. Try again later."}
+ finally{button.disabled=false}
+};
+el("register-form").addEventListener("submit",async e=>{
+ e.preventDefault();
+ if(e.submitter?.value==="cancel"){el("register-dialog").close();return}
+ if(!connected||session||accountBusy)return;
+ accountBusy=true;el("register-submit").disabled=true;el("register-message").textContent="";
+ try{
+   const result=await api.createUserWithEmailAndPassword(auth,e.target.elements.email.value.trim(),e.target.elements.password.value);
+   el("register-dialog").close();e.target.reset();setView("coach");
+   try{await api.sendEmailVerification(result.user);accountMessage("Verification email sent. Check your inbox and spam folder.")}
+   catch(err){accountMessage("Account created. Use Resend verification to send your verification email.")}
+ }catch(err){el("register-message").textContent=err.code==="auth/weak-password"?"Choose a stronger password.":err.code==="auth/operation-not-allowed"?"Registration is not enabled. Contact the coordinator.":"Unable to create account. If you already have an account, sign in or reset your password."}
+ finally{accountBusy=false;el("register-submit").disabled=false;render()}
+});
+async function verificationAction(resend){
+ if(!session||accountBusy||!navigator.onLine)return;
+ const user=session;accountBusy=true;renderAccount();accountMessage("");
+ try{
+   await user.reload();await user.getIdToken(true);
+   if(session?.uid!==user.uid)return;
+   if(user.emailVerified)accountMessage("Email verified. Complete your coach request below.");
+   else if(resend){await api.sendEmailVerification(user);accountMessage("Verification email sent. Check your inbox and spam folder.")}
+   else accountMessage("Your email is not verified yet. Open the link from your email and try again.");
+ }catch(err){accountMessage("Unable to check or send verification right now. Try again shortly.")}
+ finally{accountBusy=false;renderAccount()}
+}
+el("verify-refresh").onclick=()=>verificationAction(false);
+el("verify-resend").onclick=()=>verificationAction(true);
+el("coach-request-form").addEventListener("submit",async e=>{
+ e.preventDefault();if(!session||isCoach()||accountBusy||!roleReady.coach||!roleReady.admin||coaches.has(session.uid)||!navigator.onLine)return;
+ const user=session,name=e.target.elements.name.value.trim(),team=e.target.elements.team.value.trim();
+ if(!name||!team){accountMessage("Enter your name and team.");return}
+ accountBusy=true;renderAccount();accountMessage("");
+ try{
+   await user.reload();await user.getIdToken(true);
+   if(session?.uid!==user.uid||!user.emailVerified)throw Error("Verify your email first.");
+   const ref=api.doc(db,"coaches",user.uid);
+   await api.runTransaction(db,async tx=>{
+     const snap=await tx.get(ref);
+     if(snap.exists())throw Error("A coach record already exists.");
+     tx.set(ref,{active:false,reviewed:false,name,email:user.email,team,requestedAt:api.serverTimestamp()});
+   });
+   if(session?.uid===user.uid){e.target.reset();accountMessage("Request submitted. Your coordinator can now review it.")}
+ }catch(err){if(session?.uid===user.uid)accountMessage(err.code==="permission-denied"?"Request was not saved. Ask the coordinator to publish the updated Firebase rules.":"Could not submit the request. Refresh and try again.")}
+ finally{accountBusy=false;renderAccount()}
+});
+function renderAdmin(){
+ const authorized=!!adminVerified();
+ el("admin-tab").hidden=!authorized;
+ if(!authorized){
+   el("coach-list").replaceChildren();
+   for(const s of ["pending","approved","disabled"])el("count-"+s).textContent="—";
+   el("admin-message").textContent="";
+   if(currentView==="admin"){currentView="coach";el("admin-view").hidden=true;el("coach-view").hidden=false;el("coach-tab").setAttribute("aria-pressed","true");el("admin-tab").setAttribute("aria-pressed","false")}
+   return;
+ }
+ const list=el("coach-list");list.replaceChildren();
+ const entries=adminListFresh?[...adminList.entries()]:[];
+ for(const s of ["pending","approved","disabled"])el("count-"+s).textContent=adminListFresh?String(entries.filter(([,r])=>coachStatus(r)===s).length):"—";
+ el("admin-message").textContent=adminError||(!adminListFresh?"Verifying coach list…":"");
+ if(!adminListFresh)return;
+ const q=el("coach-search").value.trim().toLowerCase();
+ const order={pending:0,approved:1,disabled:2};
+ const filtered=entries.filter(([id,r])=>(adminFilter==="all"||coachStatus(r)===adminFilter)&&[r.name,r.email,r.team,id].some(x=>String(x||"").toLowerCase().includes(q))).sort((a,b)=>order[coachStatus(a[1])]-order[coachStatus(b[1])]||String(a[1].name||a[1].email||a[0]).localeCompare(String(b[1].name||b[1].email||b[0])));
+ if(!filtered.length){list.append(node("p","muted",entries.length?"No coaches match this filter.":"No coach accounts have requested access yet. Share the registration link to get started."));return}
+ for(const [id,r] of filtered){
+   const status=coachStatus(r),item=node("article","coach-row"),info=node("div","coach-info"),actions=node("div","coach-row-actions");
+   info.append(node("strong","",r.name||r.email||"Existing coach"),node("span","",r.email||"UID: "+id),node("small","",r.team||"Legacy record · no team information"));
+   actions.append(node("span","coach-status "+status,status==="pending"?"Pending":status==="approved"?"Approved":"Disabled"));
+   const action=(label,active,cls)=>{const b=node("button","btn "+cls,label);b.type="button";b.disabled=adminBusy.has(id)||id===session.uid;b.onclick=()=>reviewCoach(id,r,active);actions.append(b)};
+   if(status==="pending"){action("Approve",true,"primary");action("Decline",false,"secondary")}
+   else if(status==="approved")action("Disable",false,"secondary");else action("Re-enable",true,"primary");
+   item.append(info,actions);list.append(item);
+ }
+}
+async function reviewCoach(id,record,active){
+ if(!adminVerified()||!adminListFresh||adminBusy.has(id)||id===session.uid)return;
+ const label=active?"Approve":coachStatus(record)==="pending"?"Decline":"Disable";
+ if(!confirm(label+" coach access for "+(record.name||record.email||id)+"?"))return;
+ const adminUid=session.uid;adminBusy.add(id);renderAdmin();
+ try{
+   const ref=api.doc(db,"coaches",id);
+   await api.runTransaction(db,async tx=>{
+     const snap=await tx.get(ref);
+     if(!snap.exists()||coachStatus(snap.data())!==coachStatus(record))throw Error("Coach access has changed. Refresh and try again.");
+     if(!adminVerified()||session.uid!==adminUid)throw Error("Administrator access is unavailable.");
+     tx.update(ref,{active,reviewed:true,reviewedAt:api.serverTimestamp(),reviewedBy:adminUid});
+   });
+   if(session?.uid===adminUid)el("admin-message").textContent="Coach access updated.";
+ }catch(err){if(session?.uid===adminUid)el("admin-message").textContent="Unable to update coach access. Refresh and try again."}
+ finally{adminBusy.delete(id);renderAdmin()}
+}
+el("admin-tab").onclick=()=>setView("admin");
+el("coach-search").addEventListener("input",renderAdmin);
+document.querySelectorAll("[data-coach-filter]").forEach(b=>b.onclick=()=>{adminFilter=b.dataset.coachFilter;document.querySelectorAll("[data-coach-filter]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));renderAdmin()});
+el("share-registration").onclick=async()=>{
+ if(!adminVerified())return;
+ const url=new URL(location.href);url.search="";url.searchParams.set("register","1");
+ try{if(navigator.share)await navigator.share({title:"Upward coach registration",url:url.href});else if(navigator.clipboard){await navigator.clipboard.writeText(url.href);el("admin-message").textContent="Registration link copied."}else window.prompt("Copy this registration link:",url.href)}
+ catch(err){if(err.name!=="AbortError")window.prompt("Copy this registration link:",url.href)}
+};
+
 el("parent-tab").onclick=()=>setView("parent");el("coach-tab").onclick=()=>setView("coach");
 el("team-search").addEventListener("input",()=>{if(chosenTeam)closeTeam();else renderDirectory()});
 el("team-grade").onchange=()=>{if(chosenTeam)closeTeam();else renderDirectory()};
@@ -263,4 +416,6 @@ const linkedTeam=new URLSearchParams(location.search).get("team");
 if(linkedTeam){const p=teams.find(p=>p[4].toLowerCase()===linkedTeam.toLowerCase());if(p)openTeam(p)}
 
 render();
-boot();
+const registrationLink=new URLSearchParams(location.search).get("register")==="1";
+if(registrationLink)setView("coach");
+boot().then(()=>{if(registrationLink&&connected){const stop=api.onAuthStateChanged(auth,user=>{stop();if(!user)openRegistration();else setView("coach")})}});

@@ -21,3 +21,9 @@ Coach-only booking records and recurring holds are protected by Firestore rules.
 ## Data and changes
 
 Do not add real child names, family contact information or private team content to the public parent directory. Update `practiceRows` and dates only from an approved schedule. Review and test the Firebase rules before publishing.
+
+## Self-service coach registration
+
+Share https://4hfund.github.io/Upward/?register=1 with coaches. They create an Email/Password account, verify their email, sign in and submit their name and team. Firestore allows only an inactive, unreviewed request for their own verified UID; they cannot approve themselves. Existing coach documents still work. The administrator signs in and opens Manage coaches to approve, decline, disable or re-enable requests. No Firebase UID copying is required for new coaches after the initial admin bootstrap. Disabling a coach does not delete their account, cancel existing reservations, or change private Gators membership. Publish the complete latest Firestore rules before testing self-registration. Check that the Firebase Authentication email template and authorized domain are configured for verification and reset emails.
+
+Test with a separate coach account: register, verify, submit request, check no reservation access before approval, approve from the admin account, sign in as coach, test booking, then disable and verify access is removed. Test that signed-out users and non-admins cannot list coaches or change their roles.
