@@ -25,7 +25,7 @@ let selected=today<parseKey(BOOKING_START)?parseKey(BOOKING_START):today>parseKe
 let session=null, auth=null, db=null, api=null, unsubscribe=null;
 let bookings=new Map(),holds=new Map(), coaches=new Map(), admins=new Map();
 let activeSlot=null, slotFilter="open", adminSlot=null, bookingNotice="";
-let currentView="parent", adminList=new Map(), adminUnsub=null, adminListFresh=false, adminFilter="all", adminError="", adminNotice="", accountBusy=false, adminBusy=new Set();
+let currentView="home", adminList=new Map(), adminUnsub=null, adminListFresh=false, adminFilter="all", adminError="", adminNotice="", accountBusy=false, adminBusy=new Set();
 const adminVerified=()=>navigator.onLine&&connected&&authKnown&&roleReady.admin&&isAdmin();
 const coachStatus=r=>r.active===true?"approved":r.reviewed===false?"pending":"disabled";
 let connected=false, authKnown=false, roleReady={coach:false,admin:false}, live={slots:false,holds:false,rules:false}, dataListeners=[], serviceError="", busy=false;
@@ -284,7 +284,7 @@ async function boot(){
  }catch(err){connected=false;serviceError="Could not connect to the reservation service. Bookings are unavailable.";render();console.error(err)}
 }
 window.addEventListener("offline",()=>{stopAdminList();render()});window.addEventListener("online",()=>{resetData();syncData();syncAdminList();render()});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){today=easternToday();render();if(chosenTeam)openTeam(chosenTeam)}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){today=easternToday();render();renderFamily();if(chosenTeam&&currentView==="parent")openTeam(chosenTeam)}});
 
 /* Parent directory: published practices are independent of Firebase. */
 let parentSport="All", chosenTeam=null;
@@ -297,9 +297,15 @@ const node=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.classN
 function setView(view){
  if(view==="admin"&&!adminVerified())view="coach";
  currentView=view;
- el("parent-view").hidden=view!=="parent";el("coach-view").hidden=view!=="coach";el("admin-view").hidden=view!=="admin";el("system-status").hidden=view==="parent";
- for(const v of ["parent","coach","admin"])el(v+"-tab").setAttribute("aria-pressed",String(v===view));
+ for(const v of ["home","schedule","parent","more","coach","admin"])el(v+"-view").hidden=v!==view;
+ el("system-status").hidden=view!=="coach"&&view!=="admin";
+ const navView=["coach","admin"].includes(view)?"more":view;
+ for(const v of ["home","schedule","parent","more"]){const button=el(v+"-tab");if(v===navView)button.setAttribute("aria-current","page");else button.removeAttribute("aria-current")}
+ for(const v of ["coach","admin"])el(v+"-tab").setAttribute("aria-pressed",String(v===view));
+ if(view!=="parent"&&new URL(location.href).searchParams.has("team"))updateParentURL(null);
+ if(view==="home"||view==="schedule")renderFamily();
  if(view==="coach")render();else if(view==="admin")renderAdmin();
+ window.scrollTo({top:0,behavior:"instant"});
 }
 function updateParentURL(team){
  const url=new URL(location.href);if(team)url.searchParams.set("team",team[4]);else url.searchParams.delete("team");
@@ -317,6 +323,7 @@ function renderDirectory(){
   const initials=p[4].split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase();
   const mark=node("span","team-mark "+(teamSport(p)==="Cheerleading"?"cheer-mark":""),initials);mark.setAttribute("aria-hidden","true");
   const body=node("span","team-card-body");body.append(node("strong","",p[4]),node("small","",teamSport(p)+" · "+p[3]),node("small","team-card-time",names[p[0]]+" · "+timeRange(p)+" · "+p[2]));
+  if(followed.has(p[4]))body.append(node("small","following-label","Following ✓"));
   const arrow=node("span","team-chevron","›");arrow.setAttribute("aria-hidden","true");btn.append(mark,body,arrow);btn.onclick=()=>{openTeam(p);el("team-detail").scrollIntoView({block:"start",behavior:"smooth"})};list.append(btn);
  }
 }
@@ -324,6 +331,7 @@ function closeTeam(){
  chosenTeam=null;el("parent-search-area").hidden=false;el("parent-footer").hidden=false;el("team-detail").hidden=true;el("team-directory").hidden=false;updateParentURL(null);renderDirectory();
 }
 function openTeam(p){
+ if(currentView!=="parent")setView("parent");
  chosenTeam=p;updateParentURL(p);el("team-directory").hidden=true;el("parent-search-area").hidden=true;el("parent-footer").hidden=true;
  const section=el("team-detail");section.hidden=false;section.replaceChildren();
  const back=node("button","back-teams","‹ Find another team");back.type="button";back.onclick=()=>{closeTeam();el("team-search").focus()};section.append(back);
@@ -331,11 +339,115 @@ function openTeam(p){
  const dates=teamDates(p),affected=dates.some(d=>WEDDING_DATES.has(dateKey(d))),next=dates.find(d=>!WEDDING_DATES.has(dateKey(d))&&(dateKey(d)>dateKey(easternToday())||(dateKey(d)===dateKey(easternToday())&&p[1]+1>easternHour())));
  if(affected){const alert=node("aside","schedule-alert");alert.append(node("strong","","Practice change: "+(p[0]===3?"December 30":"December 31")),node("p","","The original practice must be rescheduled due to a wedding. Makeup dates are January 2 and 3. Your coach will confirm the replacement time."));section.append(alert)}
  const nextCard=node("div","next-practice");nextCard.append(node("span","kicker",next?"NEXT SCHEDULED PRACTICE":"SEASON COMPLETE"),node("strong","",next?parentDate(next):"All 12 published practice dates have passed."));if(next)nextCard.append(node("span","",timeRange(p)+" · "+p[2]));section.append(nextCard);
- const actions=node("div","team-actions");const copy=node("button","btn secondary","Share team schedule");copy.type="button";copy.onclick=async()=>{try{if(navigator.share){await navigator.share({title:p[4]+" | Upward schedule",url:location.href})}else if(navigator.clipboard){await navigator.clipboard.writeText(location.href);copy.textContent="Link copied"}else{window.prompt("Copy this team schedule link:",location.href)}}catch(e){if(e.name!=="AbortError")window.prompt("Copy this team schedule link:",location.href)}};actions.append(copy);section.append(actions);
+ const actions=node("div","team-actions");const copy=node("button","btn secondary","Share team schedule");copy.type="button";copy.onclick=async()=>{try{if(navigator.share){await navigator.share({title:p[4]+" | Upward schedule",url:location.href})}else if(navigator.clipboard){await navigator.clipboard.writeText(location.href);copy.textContent="Link copied"}else{window.prompt("Copy this team schedule link:",location.href)}}catch(e){if(e.name!=="AbortError")window.prompt("Copy this team schedule link:",location.href)}};const follow=makeButton(followed.has(p[4])?"Following ✓":"Follow team","btn primary",()=>{toggleFollow(p[4]);follow.textContent=followed.has(p[4])?"Following ✓":"Follow team";follow.setAttribute("aria-pressed",String(followed.has(p[4])))});follow.setAttribute("aria-pressed",String(followed.has(p[4])));actions.append(follow,copy);section.append(actions);
  section.append(node("h3","season-list-heading","All practice dates"));
  const list=node("div","practice-date-list");
  dates.forEach((d,i)=>{const item=node("div","practice-date-row"+(WEDDING_DATES.has(dateKey(d))?" reschedule-date":next&&dateKey(d)===dateKey(next)?" next-date":""));const date=node("div","date-tile");date.append(node("span","",d.toLocaleDateString("en-US",{month:"short"})),node("b","",String(d.getDate())));const info=node("div","practice-date-info");info.append(node("strong","",parentDate(d)),node("small","",WEDDING_DATES.has(dateKey(d))?"Wedding closure · makeup time pending":timeRange(p)+" · "+p[2]));const week=node("span","practice-week",WEDDING_DATES.has(dateKey(d))?"Reschedule":["2026-12-24","2026-12-25","2026-12-31","2027-01-01"].includes(dateKey(d))?"Confirm holiday":"Week "+(i+1));item.append(date,info,week);list.append(item)});section.append(list);
 }
+
+
+/* Public family home: only team names are stored on this device. */
+const FOLLOW_KEY="upward-central:2026-27:teams";
+const teamNames=new Set(teams.map(p=>p[4]));
+let followed=new Set(),draftFollow=new Set(), storageIssue=false;
+try{const stored=JSON.parse(localStorage.getItem(FOLLOW_KEY)||"[]");if(Array.isArray(stored))followed=new Set(stored.filter(x=>teamNames.has(x)))}catch(err){storageIssue=true}
+function makeButton(label,cls,action){const b=node("button",cls,label);b.type="button";b.onclick=action;return b}
+function saveFollow(){
+ try{localStorage.setItem(FOLLOW_KEY,JSON.stringify([...followed]));storageIssue=false}catch(err){storageIssue=true}
+ renderFamily();renderDirectory();
+}
+function toggleFollow(name){if(!teamNames.has(name))return;if(followed.has(name))followed.delete(name);else followed.add(name);saveFollow()}
+function openFollow(){
+ draftFollow=new Set(followed);el("follow-search").value="";renderFollowOptions();el("follow-dialog").showModal();
+}
+function renderFollowOptions(){
+ const q=el("follow-search").value.trim().toLowerCase(),list=el("follow-options");list.replaceChildren();
+ for(const p of teams.filter(p=>[p[4],p[3],teamSport(p)].join(" ").toLowerCase().includes(q))){
+   const label=node("label","follow-option"),check=node("input"),info=node("span","follow-info");check.type="checkbox";check.checked=draftFollow.has(p[4]);check.onchange=()=>{if(check.checked)draftFollow.add(p[4]);else draftFollow.delete(p[4]);updateFollowCount()};
+   info.append(node("strong","",p[4]),node("small","",teamSport(p)+" · "+p[3]));label.append(info,check);list.append(label);
+ }
+ if(!list.children.length)list.append(node("p","muted","No matching teams."));
+ updateFollowCount();
+}
+function updateFollowCount(){el("follow-count").textContent=draftFollow.size+" "+(draftFollow.size===1?"team":"teams")+" selected"}
+el("follow-search").addEventListener("input",renderFollowOptions);
+el("follow-form").addEventListener("submit",e=>{
+ e.preventDefault();if(e.submitter?.value==="save"){followed=new Set(draftFollow);saveFollow();if(chosenTeam&&currentView==="parent")openTeam(chosenTeam)}el("follow-dialog").close();
+});
+function familyEvents(includeClosures=true){
+ const now=easternToday(),hour=easternHour(),events=[];
+ for(const p of teams.filter(p=>followed.has(p[4])))for(const d of teamDates(p)){
+   const closed=WEDDING_DATES.has(dateKey(d));
+   if((closed&&!includeClosures)||dateKey(d)<dateKey(now)||(dateKey(d)===dateKey(now)&&p[1]+1<=hour))continue;
+   events.push({p,d,closed});
+ }
+ return events.sort((a,b)=>dateKey(a.d).localeCompare(dateKey(b.d))||a.p[1]-b.p[1]||a.p[4].localeCompare(b.p[4]));
+}
+function relativeDay(d){
+ const now=easternToday(),days=Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()))/86400000);
+ return days===0?"Today":days===1?"Tomorrow":days>1?"In "+days+" days":"";
+}
+function eventRow(event,featured=false){
+ const {p,d,closed}=event,card=node("article",featured?"central-event featured-event":"central-event"),head=node("div","event-heading"),meta=node("div","event-info");
+ head.append(node("span","event-type",closed?"RESCHEDULE REQUIRED":featured?"NEXT PRACTICE":"PRACTICE"),node("span","event-countdown",closed?"":relativeDay(d)));
+ meta.append(node("strong","event-team",p[4]),node("span","event-date",parentDate(d)),node("span","event-time",closed?"Wedding closure · new time pending":timeRange(p)+" · "+p[2]));
+ if(!closed&&["2026-12-24","2026-12-25","2027-01-01"].includes(dateKey(d)))meta.append(node("small","event-note","Confirm holiday practice with your coach."));
+ const details=makeButton("Team schedule ›","event-link",()=>openTeam(p));card.append(head,meta,details);if(closed)card.classList.add("event-closed");return card;
+}
+function renderFamily(){
+ const home=el("home-upcoming"),chips=el("home-teams"),schedule=el("family-schedule-list"),updates=el("home-updates"),game=el("game-day-card");
+ home.replaceChildren();chips.replaceChildren();schedule.replaceChildren();updates.replaceChildren();game.replaceChildren();
+ const picks=teams.filter(p=>followed.has(p[4])),events=familyEvents(),active=events.filter(e=>!e.closed);
+ el("home-heading").textContent=picks.length?"Your Upward season":"Welcome to Upward";
+ el("home-intro").textContent=picks.length?picks.length===1?"Following "+picks[0][4]:"Following "+picks.length+" teams":"Follow your teams to see what's coming up.";
+ el("edit-teams").textContent=picks.length?"Edit teams":"Choose teams";
+ el("home-schedule").hidden=!picks.length;
+ el("calendar-export").hidden=!active.length;el("calendar-note").hidden=!active.length;
+ for(const p of picks)chips.append(makeButton(p[4],"team-pill",()=>openTeam(p)));
+ if(!picks.length){
+   const welcome=node("div","central-empty"),title=node("h3","","Make it yours"),desc=node("p","","Choose your child's teams once. We'll remember them on this device.");
+   welcome.append(title,desc,makeButton("Choose my teams","btn primary wide-action",openFollow),makeButton("Browse all teams","btn secondary wide-action",()=>{closeTeam();setView("parent")}));home.append(welcome);
+   schedule.append(node("p","muted","Choose teams to build your personal schedule."),makeButton("Choose my teams","btn primary wide-action",openFollow));
+ }else{
+   const first=active[0];
+   if(first)home.append(eventRow(first,true));else home.append(node("p","central-empty","No upcoming confirmed-time practices."));
+   const nextByTeam=new Set(first?[first.p[4]]:[]);for(const event of active){if(nextByTeam.has(event.p[4]))continue;home.append(eventRow(event));nextByTeam.add(event.p[4])}
+   if(!events.length)schedule.append(node("p","central-empty","No remaining published practices for your teams."));
+   let last="";for(const event of events){const date=dateKey(event.d);if(date!==last){schedule.append(node("h3","schedule-date-heading",parentDate(event.d)));last=date}schedule.append(eventRow(event))}
+ }
+ if(storageIssue)home.append(node("p","muted","Your browser may not save team selections between visits."));
+ const now=dateKey(easternToday());
+ if(now<="2027-01-03"){
+   const affected=picks.filter(p=>p[0]===3||p[0]===4);
+   const alert=node("article","schedule-alert compact-alert");
+   alert.append(node("strong","",affected.length?"Practice change for "+affected.map(p=>p[4]).join(", "):"Dec 30–31 schedule change"),node("p","","Wedding closure. Makeup dates: Jan 2–3. Your coach will confirm the new time."));updates.append(alert);
+ }else updates.append(node("p","muted","No additional updates posted."));
+ const gameDay=now>=GAME_START&&now<=SEASON_END&&easternToday().getDay()===6;
+ game.append(node("strong","",gameDay?"It's game day!":now<GAME_START?"Games begin January 9":"2027 game season"),node("p","muted","Official matchups and game times have not been added yet."));
+}
+function calendarEscape(s){return String(s).replace(/\\/g,"\\\\").replace(/\r?\n/g,"\\n").replace(/,/g,"\\,").replace(/;/g,"\\;")}
+function utcCalendarTime(d,h){
+ const hours=Math.floor(h),mins=Math.round((h-hours)*60);
+ // All published practices occur before Eastern daylight saving starts March 14, 2027.
+ return new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate(),hours+5,mins)).toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");
+}
+function buildCalendar(events){
+ const stamp=new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");
+ const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//The Foundery//Upward Central//EN","CALSCALE:GREGORIAN","X-WR-CALNAME:Upward Practices"];
+ for(const {p,d,closed} of events){if(closed)continue;lines.push("BEGIN:VEVENT","UID:"+dateKey(d)+"-"+p[4].toLowerCase().replace(/[^a-z0-9]+/g,"-")+"@upward.thefoundery.church","DTSTAMP:"+stamp,"DTSTART:"+utcCalendarTime(d,p[1]),"DTEND:"+utcCalendarTime(d,p[1]+1),"SUMMARY:"+calendarEscape(p[4]+" practice"),"LOCATION:"+calendarEscape("The Foundery - "+p[2]),"DESCRIPTION:"+calendarEscape("Published Upward practice. Confirm holiday changes with your coach."),"END:VEVENT")}
+ return lines.concat("END:VCALENDAR","").join("\r\n");
+}
+function downloadCalendar(){
+ const events=familyEvents(false);if(!events.length)return;
+ const url=URL.createObjectURL(new Blob([buildCalendar(events)],{type:"text/calendar;charset=utf-8"})),a=node("a");a.href=url;a.download="upward-practices.ics";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+el("calendar-export").onclick=downloadCalendar;
+for(const id of ["edit-teams","schedule-edit","more-teams"])el(id).onclick=openFollow;
+el("home-schedule").onclick=()=>setView("schedule");
+el("home-tab").onclick=()=>setView("home");
+el("schedule-tab").onclick=()=>setView("schedule");
+el("more-tab").onclick=()=>setView("more");
+document.querySelectorAll("[data-central-back]").forEach(b=>b.onclick=()=>setView("more"));
 
 /* Self-service accounts; Firebase rules are the authoritative access control. */
 function renderAccount(){
@@ -422,7 +534,7 @@ function renderAdmin(){
    el("coach-list").replaceChildren();
    for(const s of ["pending","approved","disabled"])el("count-"+s).textContent="—";
    el("admin-message").textContent="";
-   if(currentView==="admin"){currentView="coach";el("admin-view").hidden=true;el("coach-view").hidden=false;el("coach-tab").setAttribute("aria-pressed","true");el("admin-tab").setAttribute("aria-pressed","false")}
+   if(currentView==="admin")setView("more");
    return;
  }
  const list=el("coach-list");list.replaceChildren();
@@ -471,13 +583,13 @@ el("share-registration").onclick=async()=>{
  catch(err){if(err.name!=="AbortError")window.prompt("Copy this registration link:",url.href)}
 };
 
-el("parent-tab").onclick=()=>setView("parent");el("coach-tab").onclick=()=>setView("coach");
+el("parent-tab").onclick=()=>{closeTeam();setView("parent")};el("coach-tab").onclick=()=>setView("coach");
 el("team-search").addEventListener("input",()=>{if(chosenTeam)closeTeam();else renderDirectory()});
 el("team-grade").onchange=()=>{if(chosenTeam)closeTeam();else renderDirectory()};
 document.querySelectorAll("[data-sport]").forEach(b=>b.onclick=()=>{parentSport=b.dataset.sport;document.querySelectorAll("[data-sport]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));if(chosenTeam)closeTeam();else renderDirectory()});
-renderDirectory();
+renderDirectory();renderFamily();
 const linkedTeam=new URLSearchParams(location.search).get("team");
-if(linkedTeam){const p=teams.find(p=>p[4].toLowerCase()===linkedTeam.toLowerCase());if(p)openTeam(p)}
+if(linkedTeam){const p=teams.find(p=>p[4].toLowerCase()===linkedTeam.toLowerCase());if(p)openTeam(p);else setView("home")}else setView("home");
 
 render();
 const registrationLink=new URLSearchParams(location.search).get("register")==="1";

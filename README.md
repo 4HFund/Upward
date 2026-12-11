@@ -37,3 +37,7 @@ December 30 and 31 are closed; the seven affected team practices are marked resc
 ## Simplified interface
 
 The page prioritizes Find my team and Book gym time. Parents search immediately, with optional sport/grade filters; coaches see a sign-in screen before the calendar and available hours first. Additional dates, daily practice details and technical connection information are in expandable sections. Existing scheduling and Firestore rules are unchanged.
+
+## Upward Central family experience
+
+Home, Schedule, Teams and More are the fixed bottom navigation destinations. Families choose one or more teams, stored locally for the 2026–27 season; no account or child information is needed. Home shows next practices and known schedule notices; Schedule combines future practices in date order and can export an ICS file (not a live subscription). Wedding-closure dates are excluded from the calendar export and shown as reschedule required in the list. Game details remain pending until official schedules are supplied. Coach booking and admin tools remain under More, with existing Firestore permissions unchanged.
