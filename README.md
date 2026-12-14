@@ -41,3 +41,7 @@ The page prioritizes Find my team and Book gym time. Parents search immediately,
 ## Upward Central family experience
 
 Home, Schedule, Teams and More are the fixed bottom navigation destinations. Families choose one or more teams, stored locally for the 2026–27 season; no account or child information is needed. Home shows next practices and known schedule notices; Schedule combines future practices in date order and can export an ICS file (not a live subscription). Wedding-closure dates are excluded from the calendar export and shown as reschedule required in the list. Game details remain pending until official schedules are supplied. Coach booking and admin tools remain under More, with existing Firestore permissions unchanged.
+
+## Official basketball games
+
+Imported from the December 14, 2026 Basketball Game Schedule PDF: 72 games, 8 Saturdays (January 9–February 27, 2027), 18 teams, 9 games each day. See games.js for the source data. Home and away designations, division, location and start times match the PDF. Games appear on team pages, the followed-team home and combined schedule, the league's weekly view, and calendar downloads. If both opponents are followed, the game appears once in the combined schedule and calendar. The PDF does not specify game durations or cheer assignments; no end times or cheer assignments have been invented. Existing booking restrictions and Firebase rules remain unchanged.

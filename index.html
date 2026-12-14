@@ -4,7 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="apple-mobile-web-app-title" content="Upward Central"><meta name="description" content="Your team schedules, season updates and gym reservations for The Foundery Upward.">
 <meta name="theme-color" content="#101819">
 <title>Upward Central | The Foundery</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="./styles.css?v=18">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="./styles.css?v=19">
 </head>
 <body>
 <header class="hero"><div class="shell app-header">
@@ -21,10 +21,10 @@
  <section class="central-section home-news" aria-label="Season updates"><h3>League news</h3><div id="home-updates" class="central-updates"></div><div id="game-day-card" class="central-info"></div></section>
 </section>
 <section id="schedule-view" aria-labelledby="family-schedule-heading" hidden>
- <div class="central-heading"><div><h2 id="family-schedule-heading">My schedule</h2><p class="muted">Practices in one place · Eastern time</p></div><button id="schedule-edit" class="btn secondary" type="button">Edit teams</button></div>
- <button id="calendar-export" type="button" class="btn primary wide-action" hidden>Add practices to calendar</button>
- <p id="calendar-note" class="muted" hidden>Downloads a calendar file of upcoming practices. Changes are not automatically synced.</p>
- <div id="family-schedule-list" class="central-events"></div>
+ <div class="central-heading"><div><h2 id="family-schedule-heading">My schedule</h2><p class="muted">Practices and games · Eastern time</p></div><button id="schedule-edit" class="btn secondary" type="button">Edit teams</button></div>
+ <button id="calendar-export" type="button" class="btn primary wide-action" hidden>Add to calendar</button>
+ <p id="calendar-note" class="muted" hidden>Downloads upcoming practices and games. Game end times are not specified. Changes are not automatically synced.</p>
+ <div class="schedule-mode" role="group" aria-label="Schedule type"><button id="my-schedule-mode" type="button" aria-pressed="true">My teams</button><button id="league-schedule-mode" type="button" aria-pressed="false">All games</button></div><div id="family-schedule-list" class="central-events"></div><section id="league-games" hidden aria-label="League game schedule"><div class="league-controls"><label>Game day <select id="game-week"></select></label><label>Division <select id="game-division"><option value="">All divisions</option><option>K4-K5</option><option>1st-2nd</option><option>3rd-4th</option><option>5th-8th</option></select></label></div><p id="game-week-summary" class="muted" role="status"></p><div id="league-game-list"></div></section>
 </section>
 <section id="more-view" aria-labelledby="more-heading" hidden>
  <div class="central-heading"><div><h2 id="more-heading">More</h2><p class="muted">Manage your season.</p></div></div>
@@ -44,7 +44,7 @@
  </div>
  <section id="team-directory" aria-label="Matching teams"><p class="team-count" id="team-count" aria-live="polite"></p><div id="team-results" class="team-results"></div></section>
  <section id="team-detail" class="team-detail" hidden aria-labelledby="team-title"></section>
- <div id="parent-footer"><aside class="parent-note"><strong>Games start January 9</strong><p>Game times will be added when available.</p></aside><p class="holiday-note">All times are Eastern. Confirm holiday practices with your coach.</p></div>
+ <div id="parent-footer"><aside class="parent-note"><strong>Games start January 9</strong><p><button type="button" id="directory-games" class="text-action">View the basketball game schedule →</button></p></aside><p class="holiday-note">All times are Eastern. Confirm holiday practices with your coach.</p></div>
 </section>
 <div id="coach-view" hidden><button class="back-teams" type="button" data-central-back>‹ More</button>
  <section class="notice" id="setup-notice" role="status" hidden></section>
@@ -93,5 +93,5 @@
 <dialog id="reserve-dialog"><form id="reserve-form" method="dialog"><h2 id="reserve-title">Reserve gym</h2><p class="muted" id="reserve-details"></p><label>Team<input id="team-input" list="booking-teams" required maxlength="70" placeholder="Choose or enter your team"><datalist id="booking-teams"><option value="Broncos"></option><option value="Chanticleers"></option><option value="Gators"></option><option value="Golden Eagles"></option><option value="Minutemen"></option><option value="Sooners"></option><option value="Hokies"></option><option value="Mountaineers"></option><option value="Red Raiders"></option><option value="Golden Bears"></option><option value="Buffaloes"></option><option value="Pirates"></option><option value="Golden Hurricane"></option><option value="Tar Heels"></option><option value="Trojans"></option><option value="Beavers"></option><option value="Sycamores"></option><option value="Wolfpack"></option><option value="Rejoice"></option><option value="Victory"></option><option value="Excite"></option><option value="Energy"></option><option value="Impact"></option></datalist></label><label>Coach name<input id="coach-input" required maxlength="70" placeholder="Name"></label><p id="reserve-error" class="error" role="alert"></p><div class="dialog-actions"><button value="cancel" class="btn secondary" formnovalidate>Cancel</button><button value="reserve" class="btn primary">Reserve this time</button></div></form></dialog>
 <dialog id="block-dialog"><form id="block-form" method="dialog"><h2>Block gym time</h2><p id="block-details" class="muted"></p><label>Reason / team<input id="block-reason" required maxlength="100" placeholder="Church event or assigned practice"></label><label>Duration<select id="block-repeat"><option value="once">This date only</option><option value="weekly">Every eligible week at this hour</option></select></label><p class="muted">Existing reservations are protected. A recurring hold only applies to eligible practice days, not game days.</p><p id="block-error" class="error" role="alert"></p><div class="dialog-actions"><button class="btn secondary" value="cancel" formnovalidate>Cancel</button><button class="btn primary" id="block-submit" value="block">Save block</button></div></form></dialog>
 <footer class="shell"><strong>The Foundery Church</strong><span>Upward Basketball &amp; Cheerleading</span></footer>
-<script type="module" src="./app.js?v=18"></script>
+<script type="module" src="./app.js?v=19"></script>
 </body></html>

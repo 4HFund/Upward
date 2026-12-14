@@ -1,4 +1,5 @@
 import {firebaseConfig} from "./firebase-config.js";
+import {gameSchedule} from "./games.js?v=19";
 
 const TZ="America/New_York";
 const SATURDAY_START=9; // Saturday full-day opening hour, adjustable
@@ -105,7 +106,7 @@ function render(){
  if(!rows.length){const empty=document.createElement("p");empty.textContent="No scheduled practices";schedule.append(empty)}
  for(const p of rows){const item=document.createElement("div");item.className="slot";const body=document.createElement("div"),name=document.createElement("strong"),detail=document.createElement("small");name.textContent=p[4];detail.textContent=closure?"Reschedule required · wedding closure":exactTime(p[1])+" – "+exactTime(p[1]+1)+" · "+p[2]+" · "+p[3];body.append(name,detail);item.append(body);schedule.append(item)}
  }
- const games=document.createElement("p");games.textContent=selected.getDay()===6&&dateKey(selected)>=GAME_START&&dateKey(selected)<=SEASON_END?"Game day — matchups and times pending official schedule.":"Game schedule: matchups and times pending official schedule.";schedule.append(games);
+ const dailyGames=gameSchedule.filter(g=>g.date===dateKey(selected));if(dailyGames.length){schedule.append(node("h3","","Basketball games"));for(const g of dailyGames)schedule.append(gameRow(g))}
  renderMyBookings();
  el("whoami").textContent=session?.email||"";
  el("login-button").hidden=!!session;
@@ -343,6 +344,9 @@ function openTeam(p){
  section.append(node("h3","season-list-heading","All practice dates"));
  const list=node("div","practice-date-list");
  dates.forEach((d,i)=>{const item=node("div","practice-date-row"+(WEDDING_DATES.has(dateKey(d))?" reschedule-date":next&&dateKey(d)===dateKey(next)?" next-date":""));const date=node("div","date-tile");date.append(node("span","",d.toLocaleDateString("en-US",{month:"short"})),node("b","",String(d.getDate())));const info=node("div","practice-date-info");info.append(node("strong","",parentDate(d)),node("small","",WEDDING_DATES.has(dateKey(d))?"Wedding closure · makeup time pending":timeRange(p)+" · "+p[2]));const week=node("span","practice-week",WEDDING_DATES.has(dateKey(d))?"Reschedule":["2026-12-24","2026-12-25","2026-12-31","2027-01-01"].includes(dateKey(d))?"Confirm holiday":"Week "+(i+1));item.append(date,info,week);list.append(item)});section.append(list);
+ const teamGames=gamesForTeam(p[4]);section.append(node("h3","season-list-heading",teamSport(p)==="Basketball"?"Game schedule · "+teamGames.length+" games":"Cheer game assignments"));
+ if(teamGames.length){const list=node("div","team-game-list");for(const g of teamGames)list.append(gameRow(g,p[4],true));section.append(list)}
+ else section.append(node("p","muted","Cheer game assignments have not been published."));
 }
 
 
@@ -374,6 +378,8 @@ el("follow-search").addEventListener("input",renderFollowOptions);
 el("follow-form").addEventListener("submit",e=>{
  e.preventDefault();if(e.submitter?.value==="save"){followed=new Set(draftFollow);saveFollow();if(chosenTeam&&currentView==="parent")openTeam(chosenTeam)}el("follow-dialog").close();
 });
+const gamesForTeam=name=>gameSchedule.filter(g=>g.home===name||g.away===name);
+const upcomingGame=g=>g.date>=dateKey(easternToday());
 function familyEvents(includeClosures=true){
  const now=easternToday(),hour=easternHour(),events=[];
  for(const p of teams.filter(p=>followed.has(p[4])))for(const d of teamDates(p)){
@@ -381,13 +387,15 @@ function familyEvents(includeClosures=true){
    if((closed&&!includeClosures)||dateKey(d)<dateKey(now)||(dateKey(d)===dateKey(now)&&p[1]+1<=hour))continue;
    events.push({p,d,closed});
  }
- return events.sort((a,b)=>dateKey(a.d).localeCompare(dateKey(b.d))||a.p[1]-b.p[1]||a.p[4].localeCompare(b.p[4]));
+ for(const g of gameSchedule){if(!upcomingGame(g)||(!followed.has(g.home)&&!followed.has(g.away)))continue;const name=followed.has(g.home)?g.home:g.away;const p=teams.find(p=>p[4]===name);events.push({p,d:parseKey(g.date),closed:false,game:g})}
+ return events.sort((a,b)=>dateKey(a.d).localeCompare(dateKey(b.d))||(a.game?.hour??a.p[1])-(b.game?.hour??b.p[1])||a.p[4].localeCompare(b.p[4]));
 }
 function relativeDay(d){
  const now=easternToday(),days=Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()))/86400000);
  return days===0?"Today":days===1?"Tomorrow":days>1?"In "+days+" days":"";
 }
 function eventRow(event,featured=false){
+ if(event.game)return gameRow(event.game,event.p[4],true);
  const {p,d,closed}=event,card=node("article",featured?"central-event featured-event":"central-event"),tile=node("div","event-date-tile"),meta=node("div","event-info");
  tile.append(node("span","",format(d,{month:"short"})),node("b","",String(d.getDate())));
  meta.append(node("span","event-type",closed?"Reschedule required":featured?"Next practice · "+relativeDay(d):relativeDay(d)||"Practice"),node("strong","event-team",p[4]),node("span","event-date",format(d,{weekday:"long"})+" · "+(closed?"New time pending":timeRange(p))),node("span","event-time",closed?"Wedding closure":p[2]+" · "+teamSport(p)));
@@ -404,7 +412,7 @@ function renderFamily(){
  el("edit-teams").hidden=!picks.length;
  el("edit-teams").textContent="Edit teams";
  el("home-schedule").hidden=!picks.length;
- el("calendar-export").hidden=!active.length;el("calendar-note").hidden=!active.length;
+ el("calendar-export").hidden=scheduleMode!=="mine"||!active.length;el("calendar-note").hidden=el("calendar-export").hidden;
  for(const p of picks)chips.append(makeButton(p[4],"team-pill",()=>openTeam(p)));
  if(!picks.length){
    const welcome=node("div","central-empty team-setup"),title=node("h3","","Follow your teams"),desc=node("p","","Keep practices, games and updates for your family in one place.");
@@ -412,9 +420,9 @@ function renderFamily(){
    schedule.append(node("p","muted","Select teams to see your schedule."),makeButton("Select teams","btn primary wide-action",openFollow));
  }else{
    const first=active[0];
-   if(first)home.append(eventRow(first,true));else home.append(node("p","central-empty","No upcoming scheduled practices."));
-   const nextByTeam=new Set(first?[first.p[4]]:[]);for(const event of active){if(nextByTeam.has(event.p[4]))continue;home.append(eventRow(event));nextByTeam.add(event.p[4])}
-   if(!events.length)schedule.append(node("p","central-empty","No remaining published practices for your teams."));
+   if(first)home.append(eventRow(first,true));else home.append(node("p","central-empty","No upcoming scheduled events."));
+   const nextByTeam=new Set(first?[first.p[4]+":"+(first.game?"game":"practice")]:[]);for(const event of active){const key=event.p[4]+":"+(event.game?"game":"practice");if(nextByTeam.has(key))continue;home.append(eventRow(event));nextByTeam.add(key)}
+   if(!events.length)schedule.append(node("p","central-empty","No remaining published events for your teams."));
    let last="";for(const event of events){const date=dateKey(event.d);if(date!==last){schedule.append(node("h3","schedule-date-heading",parentDate(event.d)));last=date}schedule.append(eventRow(event))}
  }
  if(storageIssue)home.append(node("p","muted","Your browser may not save team selections between visits."));
@@ -424,10 +432,38 @@ function renderFamily(){
    const alert=node("article","news-row"),icon=node("span","news-mark","!"),info=node("div","news-info");
    info.append(node("span","news-label","Schedule change"),node("strong","",affected.length?"Dec 30–31 · "+affected.map(p=>p[4]).join(", "):"Dec 30–31 practices"),node("p","","Gym closed for a wedding. Makeup dates Jan 2–3; confirm times with your coach."));alert.append(icon,info);updates.append(alert);
  }else updates.append(node("p","muted","No additional updates posted."));
- const gameDay=now>=GAME_START&&now<=SEASON_END&&easternToday().getDay()===6;
- const icon=node("span","news-mark game-mark","09"),info=node("div","news-info");
- info.append(node("span","news-label","Game day"),node("strong","",gameDay?"It's game day":now<GAME_START?"Season tips off January 9":"2027 game season"),node("p","","Game times and matchups coming soon."));game.append(icon,info);
+ const nextGame=gameSchedule.find(upcomingGame),gameDay=nextGame?.date===now;
+ const icon=node("span","news-mark game-mark",nextGame?String(parseKey(nextGame.date).getDate()).padStart(2,"0"):"✓"),info=node("div","news-info");
+ info.append(node("span","news-label","Basketball"),node("strong","",gameDay?"It's game day":nextGame?"Game day · "+format(parseKey(nextGame.date),{month:"long",day:"numeric"}):"Published game season complete"),node("p","",nextGame?"9 games · The Foundery Gym":"View the complete season schedule."),makeButton("View all games →","text-action",openLeague));game.append(icon,info);
+ renderLeague();
 }
+let scheduleMode="mine";
+function gameRow(g,team=null,showDate=false){
+ const card=node("article","game-row"),time=node("div","game-time"),info=node("div","game-info");
+ time.append(node("strong","",exactTime(g.hour)),node("small","","Week "+g.week));
+ if(showDate)info.append(node("small","game-date",parentDate(parseKey(g.date))));
+ if(team){const opponent=g.home===team?g.away:g.home;info.append(node("strong","","vs "+opponent),node("small","",team+" · "+(g.home===team?"Home":"Away")+" · "+g.division))}
+ else{const home=node("div","game-match"),away=node("div","game-match");home.append(node("strong","",g.home),node("small","","Home"));away.append(node("strong","",g.away),node("small","","Away"));info.append(home,away,node("small","",g.division))}
+ info.append(node("small","",g.location));card.append(time,info);return card;
+}
+function setScheduleMode(mode){
+ scheduleMode=mode;const mine=mode==="mine";el("my-schedule-mode").setAttribute("aria-pressed",String(mine));el("league-schedule-mode").setAttribute("aria-pressed",String(!mine));el("family-schedule-list").hidden=!mine;el("league-games").hidden=mine;
+ el("calendar-export").hidden=!mine||!familyEvents(false).length;el("calendar-note").hidden=el("calendar-export").hidden;
+ el("schedule-edit").hidden=!mine;
+ if(!mine)renderLeague();
+}
+function openLeague(){setView("schedule");setScheduleMode("league")}
+function renderLeague(){
+ const select=el("game-week");
+ if(!select.options.length){for(const date of [...new Set(gameSchedule.map(g=>g.date))]){const o=node("option","",format(parseKey(date),{month:"long",day:"numeric",weekday:"short"}));o.value=date;select.append(o)}select.value=gameSchedule.find(upcomingGame)?.date||gameSchedule[0].date}
+ const division=el("game-division").value,day=select.value,list=el("league-game-list");list.replaceChildren();
+ const matches=gameSchedule.filter(g=>g.date===day&&(!division||g.division===division));el("game-week-summary").textContent=matches.length+" games · Eastern time · The Foundery Gym";
+ for(const g of matches)list.append(gameRow(g));
+}
+el("my-schedule-mode").onclick=()=>setScheduleMode("mine");
+el("league-schedule-mode").onclick=()=>setScheduleMode("league");
+el("game-week").onchange=renderLeague;el("game-division").onchange=renderLeague;el("directory-games").onclick=openLeague;
+
 function calendarEscape(s){return String(s).replace(/\\/g,"\\\\").replace(/\r?\n/g,"\\n").replace(/,/g,"\\,").replace(/;/g,"\\;")}
 function utcCalendarTime(d,h){
  const hours=Math.floor(h),mins=Math.round((h-hours)*60);
@@ -436,17 +472,17 @@ function utcCalendarTime(d,h){
 }
 function buildCalendar(events){
  const stamp=new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");
- const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//The Foundery//Upward Central//EN","CALSCALE:GREGORIAN","X-WR-CALNAME:Upward Practices"];
- for(const {p,d,closed} of events){if(closed)continue;lines.push("BEGIN:VEVENT","UID:"+dateKey(d)+"-"+p[4].toLowerCase().replace(/[^a-z0-9]+/g,"-")+"@upward.thefoundery.church","DTSTAMP:"+stamp,"DTSTART:"+utcCalendarTime(d,p[1]),"DTEND:"+utcCalendarTime(d,p[1]+1),"SUMMARY:"+calendarEscape(p[4]+" practice"),"LOCATION:"+calendarEscape("The Foundery - "+p[2]),"DESCRIPTION:"+calendarEscape("Published Upward practice. Confirm holiday changes with your coach."),"END:VEVENT")}
+ const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//The Foundery//Upward Central//EN","CALSCALE:GREGORIAN","X-WR-CALNAME:Upward Schedule"];
+ for(const {p,d,closed,game} of events){if(closed)continue;if(game){lines.push("BEGIN:VEVENT","UID:game-"+game.date+"-"+game.hour+"@upward.thefoundery.church","DTSTAMP:"+stamp,"DTSTART:"+utcCalendarTime(d,game.hour),"SUMMARY:"+calendarEscape(game.home+" vs "+game.away),"LOCATION:"+calendarEscape(game.location),"DESCRIPTION:"+calendarEscape("Week "+game.week+" · "+game.division+" · Home: "+game.home+" · Away: "+game.away+" · Start time only; end time not provided."),"END:VEVENT");continue}lines.push("BEGIN:VEVENT","UID:"+dateKey(d)+"-"+p[4].toLowerCase().replace(/[^a-z0-9]+/g,"-")+"@upward.thefoundery.church","DTSTAMP:"+stamp,"DTSTART:"+utcCalendarTime(d,p[1]),"DTEND:"+utcCalendarTime(d,p[1]+1),"SUMMARY:"+calendarEscape(p[4]+" practice"),"LOCATION:"+calendarEscape("The Foundery - "+p[2]),"DESCRIPTION:"+calendarEscape("Published Upward practice. Confirm holiday changes with your coach."),"END:VEVENT")}
  return lines.concat("END:VCALENDAR","").join("\r\n");
 }
 function downloadCalendar(){
  const events=familyEvents(false);if(!events.length)return;
- const url=URL.createObjectURL(new Blob([buildCalendar(events)],{type:"text/calendar;charset=utf-8"})),a=node("a");a.href=url;a.download="upward-practices.ics";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const url=URL.createObjectURL(new Blob([buildCalendar(events)],{type:"text/calendar;charset=utf-8"})),a=node("a");a.href=url;a.download="upward-schedule.ics";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 el("calendar-export").onclick=downloadCalendar;
 for(const id of ["edit-teams","schedule-edit","more-teams"])el(id).onclick=openFollow;
-el("home-schedule").onclick=()=>setView("schedule");
+el("home-schedule").onclick=()=>{setView("schedule");setScheduleMode("mine")};
 el("home-tab").onclick=()=>setView("home");
 el("schedule-tab").onclick=()=>setView("schedule");
 el("more-tab").onclick=()=>setView("more");
