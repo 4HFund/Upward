@@ -82,6 +82,89 @@ service cloud.firestore {
       allow write: if false;
     }
 
+
+    // Game Day Studio: private, assigned-coach submissions.
+    match /introTeams/{teamId} {
+      function assigned() { return coach() && resource.data.coachUid == request.auth.uid; }
+      function validPlayer(p) {
+        return p is map && p.keys().hasAll(['name','number','pronunciation'])
+          && p.keys().hasOnly(['name','number','pronunciation'])
+          && p.name is string && p.name.size() > 0 && p.name.size() <= 100
+          && p.number is string && (p.number == '' || p.number.matches('^[0-9]{1,3}$'))
+          && p.pronunciation is string && p.pronunciation.size() <= 150;
+      }
+      function validBrief(b) {
+        return b is map && b.keys().hasOnly(['headCoach','assistants','inspiration','voice','words','chant','moment','faith','order','notes','freedom','music','energy','effects','players'])
+          && b.keys().hasAll(['headCoach','assistants','inspiration','voice','words','chant','moment','faith','order','notes','freedom','music','energy','effects','players'])
+          && b.headCoach is string && b.headCoach.size() > 0 && b.headCoach.size() <= 160
+          && b.assistants is string && b.assistants.size() <= 1500
+          && b.inspiration is string && b.inspiration.size() <= 160
+          && b.voice is string && b.voice.size() <= 100
+          && b.words is string && b.words.size() <= 160
+          && b.chant is string && b.chant.size() <= 160
+          && b.moment is string && b.moment.size() <= 1500
+          && b.faith is string && b.faith.size() <= 100
+          && b.order is string && b.order.size() <= 100
+          && b.notes is string && b.notes.size() <= 1500
+          && b.freedom is string && b.freedom.size() <= 100
+          && b.music is list && b.music.hasOnly(['NBA arena hype','Hip-hop / clean rap','Hard rock','Classic rock','Country rock','Electronic / EDM','Marching band','Epic cinematic','Christian hype','Funk / pop','Mascot-themed','Surprise us']) && b.music.size() <= 12
+          && b.energy is list && b.energy.hasOnly(['High-energy and electrifying','Powerful and dramatic','Fun, silly and playful','Cool and confident','Epic and larger than life','Inspiring and uplifting','Unpredictable and creative']) && b.energy.size() <= 7
+          && b.effects is list && b.effects.hasOnly(['Mascot or animal sounds','Stomping and clapping','Crowd chanting','Heavy drums','Electric guitars','Brass and stadium horns','Cinematic sound effects','Big bass drops','Surprise us']) && b.effects.size() <= 9
+          && b.players is list && b.players.size() > 0 && b.players.size() <= 30
+          && (b.players.size() <= 0 || validPlayer(b.players[0]))
+          && (b.players.size() <= 1 || validPlayer(b.players[1]))
+          && (b.players.size() <= 2 || validPlayer(b.players[2]))
+          && (b.players.size() <= 3 || validPlayer(b.players[3]))
+          && (b.players.size() <= 4 || validPlayer(b.players[4]))
+          && (b.players.size() <= 5 || validPlayer(b.players[5]))
+          && (b.players.size() <= 6 || validPlayer(b.players[6]))
+          && (b.players.size() <= 7 || validPlayer(b.players[7]))
+          && (b.players.size() <= 8 || validPlayer(b.players[8]))
+          && (b.players.size() <= 9 || validPlayer(b.players[9]))
+          && (b.players.size() <= 10 || validPlayer(b.players[10]))
+          && (b.players.size() <= 11 || validPlayer(b.players[11]))
+          && (b.players.size() <= 12 || validPlayer(b.players[12]))
+          && (b.players.size() <= 13 || validPlayer(b.players[13]))
+          && (b.players.size() <= 14 || validPlayer(b.players[14]))
+          && (b.players.size() <= 15 || validPlayer(b.players[15]))
+          && (b.players.size() <= 16 || validPlayer(b.players[16]))
+          && (b.players.size() <= 17 || validPlayer(b.players[17]))
+          && (b.players.size() <= 18 || validPlayer(b.players[18]))
+          && (b.players.size() <= 19 || validPlayer(b.players[19]))
+          && (b.players.size() <= 20 || validPlayer(b.players[20]))
+          && (b.players.size() <= 21 || validPlayer(b.players[21]))
+          && (b.players.size() <= 22 || validPlayer(b.players[22]))
+          && (b.players.size() <= 23 || validPlayer(b.players[23]))
+          && (b.players.size() <= 24 || validPlayer(b.players[24]))
+          && (b.players.size() <= 25 || validPlayer(b.players[25]))
+          && (b.players.size() <= 26 || validPlayer(b.players[26]))
+          && (b.players.size() <= 27 || validPlayer(b.players[27]))
+          && (b.players.size() <= 28 || validPlayer(b.players[28]))
+          && (b.players.size() <= 29 || validPlayer(b.players[29]));
+      }
+      function validTeam() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['team','division','sport','coachUid','status','brief','updatedAt'])
+          && d.keys().hasAll(['team','division','sport','coachUid','status','updatedAt'])
+          && teamId in ['broncos','chanticleers','gators','golden-eagles','minutemen','sooners','hokies','mountaineers','red-raiders','golden-bears','buffaloes','pirates','golden-hurricane','tar-heels','trojans','beavers','sycamores','wolfpack','rejoice','victory','excite','energy','impact']
+          && d.team is string && d.team.size() <= 80
+          && d.division in ['K4-K5','1st-2nd','3rd-4th','5th-8th']
+          && d.sport in ['Basketball','Cheerleading']
+          && d.coachUid is string && d.coachUid.size() <= 128
+          && d.status in ['empty','submitted']
+          && d.updatedAt == request.time
+          && (!('brief' in d) || validBrief(d.brief))
+          && (d.status != 'submitted' || 'brief' in d);
+      }
+      allow read: if admin() || assigned();
+      allow create: if admin() && validTeam();
+      allow update: if validTeam() && (admin() || (assigned()
+        && resource.data.status in ['empty','submitted']
+        && request.resource.data.status == 'submitted'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['brief','status','updatedAt'])));
+      allow delete: if admin();
+    }
+
     // Private Gators family app. Team permissions remain unchanged.
     match /teams/{teamId} {
       function teamMemberPath() { return /databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid); }
