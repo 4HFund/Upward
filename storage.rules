@@ -1,0 +1,28 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.active == true;
+    }
+    function canListen(teamId, fileName) {
+      let team = firestore.get(/databases/(default)/documents/introTeams/$(teamId)).data;
+      return signedIn()
+        && firestore.get(/databases/(default)/documents/coaches/$(request.auth.uid)).data.active == true
+        && team.coachUid == request.auth.uid
+        && team.status in ['review','changes','approved','ready']
+        && team.audioPath == 'intro-audio/' + teamId + '/' + fileName;
+    }
+    match /intro-audio/{teamId}/{fileName} {
+      allow get: if isAdmin() || canListen(teamId, fileName);
+      allow list: if false;
+      allow create: if isAdmin()
+        && fileName.matches('^[A-Za-z0-9-]+[.](mp3|wav|m4a)$')
+        && request.resource.size > 0
+        && request.resource.size <= 20 * 1024 * 1024
+        && request.resource.contentType in ['audio/mpeg','audio/wav','audio/mp4'];
+      allow delete: if isAdmin();
+      allow update: if false;
+    }
+  }
+}
